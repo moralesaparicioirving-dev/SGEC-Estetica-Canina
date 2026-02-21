@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:estetica_canina_m/presentation/screens/agendar_cita_screen.dart';
 
 class ClientHomeScreen extends StatefulWidget {
   const ClientHomeScreen({super.key});
@@ -212,17 +213,113 @@ class _CitasView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.calendar_today, size: 60, color: Color(0xFF00695C)),
-          const SizedBox(height: 16),
-          Text(
-            'Gestión de Citas',
-            style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
-        ],
+    // Datos de prueba (Dummy Data)
+    final List<Map<String, dynamic>> citas = [
+      {'mascota': 'Max', 'servicio': 'Baño y Corte', 'fecha': '15 Oct 2024', 'hora': '10:00 AM', 'estado': 'Confirmada', 'trabajador': 'Carlos V.'},
+      {'mascota': 'Rocky', 'servicio': 'Corte de uñas', 'fecha': '20 Oct 2024', 'hora': '04:30 PM', 'estado': 'Pendiente', 'trabajador': 'Por asignar'},
+      {'mascota': 'Luna', 'servicio': 'Baño antipulgas', 'fecha': '02 Sep 2024', 'hora': '11:00 AM', 'estado': 'Completada', 'trabajador': 'Ana G.'},
+    ];
+
+    return Scaffold(
+      // Mantenemos el fondo transparente para que respete el diseño general
+      backgroundColor: Colors.transparent, 
+      body: ListView.builder(
+        padding: const EdgeInsets.all(16.0),
+        itemCount: citas.length,
+        itemBuilder: (context, index) {
+          final cita = citas[index];
+          // ... (Aquí va todo el código de los colores y la Card que ya tenías, no lo borres, déjalo igualito)
+          
+          Color estadoColor;
+          IconData estadoIcono;
+          switch (cita['estado']) {
+            case 'Confirmada': estadoColor = Colors.blue.shade600; estadoIcono = Icons.check_circle; break;
+            case 'Completada': estadoColor = Colors.green.shade600; estadoIcono = Icons.task_alt; break;
+            case 'Pendiente': default: estadoColor = Colors.orange.shade600; estadoIcono = Icons.access_time_filled;
+          }
+
+          return Card(
+            elevation: 3,
+            margin: const EdgeInsets.only(bottom: 16),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: estadoColor.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
+                        child: Row(
+                          children: [
+                            Icon(estadoIcono, size: 16, color: estadoColor),
+                            const SizedBox(width: 6),
+                            Text(cita['estado'], style: GoogleFonts.poppins(color: estadoColor, fontWeight: FontWeight.w600, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      Text(cita['fecha'], style: GoogleFonts.poppins(color: Colors.grey.shade600, fontWeight: FontWeight.w500, fontSize: 13)),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 25, backgroundColor: const Color(0xFF00695C).withOpacity(0.1),
+                        child: Text(cita['mascota'][0], style: GoogleFonts.poppins(color: const Color(0xFF00695C), fontWeight: FontWeight.bold, fontSize: 20)),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(cita['servicio'], style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
+                            const SizedBox(height: 4),
+                            Text('🐾 Mascota: ${cita['mascota']}', style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey.shade700)),
+                            Text('👨‍🔧 Atiende: ${cita['trabajador']}', style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey.shade700)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade200)),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.schedule, size: 18, color: Color(0xFF00695C)),
+                        const SizedBox(width: 8),
+                        Text('Hora: ${cita['hora']}', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: const Color(0xFF00695C))),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+      
+      // ¡Aquí está el botón flotante que nos llevará a la nueva pantalla!
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          // Esta es la ruta para navegar a la nueva pantalla
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (context) => const AgendarCitaScreen()),
+          );
+        },
+        backgroundColor: const Color(0xFF00695C),
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: Text(
+          'Agendar Cita',
+          style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
       ),
     );
   }
