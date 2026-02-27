@@ -9,51 +9,53 @@ class WorkerHomeScreen extends StatefulWidget {
 }
 
 class _WorkerHomeScreenState extends State<WorkerHomeScreen> {
-  int _currentIndex = 0;
+  // Esta variable controla qué pestaña está iluminada
+  int _selectedIndex = 0;
 
-  // Vistas específicas para el rol de Trabajador/Groomer
+  // Lista de las 3 pantallas que construiremos
   final List<Widget> _screens = [
     const _AgendaView(),
-    const _ServiciosView(),
+    const _HistorialView(),
     const _PerfilTrabajadorView(),
   ];
 
+  // Función que cambia de pestaña al hacer clic
+  void _onItemTapped(int index) {
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Usamos el color naranja que definimos para el trabajador
-    final workerColor = Colors.orange.shade700;
-
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Portal Trabajador',
-          style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-        backgroundColor: workerColor,
-        elevation: 0,
-      ),
-      body: _screens[_currentIndex],
+      backgroundColor: Colors.grey.shade100, // Un fondo ligeramente gris para el trabajador
       
+      // Aquí mostramos la pantalla seleccionada
+      body: SafeArea(
+        child: _screens[_selectedIndex],
+      ),
+      
+      // La barra de navegación inferior exclusiva del trabajador
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        selectedItemColor: workerColor,
-        unselectedItemColor: Colors.grey,
+        currentIndex: _selectedIndex,
+        onTap: _onItemTapped,
+        selectedItemColor: const Color(0xFF00695C), // Verde oscuro institucional
+        unselectedItemColor: Colors.grey.shade400,
+        backgroundColor: Colors.white,
+        elevation: 10,
+        type: BottomNavigationBarType.fixed,
         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.calendar_month),
             label: 'Mi Agenda',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.content_cut),
-            label: 'Servicios',
+            icon: Icon(Icons.history),
+            label: 'Historial',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.badge),
+            icon: Icon(Icons.person_outline),
             label: 'Perfil',
           ),
         ],
@@ -62,22 +64,23 @@ class _WorkerHomeScreenState extends State<WorkerHomeScreen> {
   }
 }
 
-// --- VISTAS INTERNAS DEL TRABAJADOR ---
+// ------------------------------------------------------------------------
+// VISTAS DE PRUEBA (Placeholders) - Aquí trabajaremos en los siguientes pasos
+// ------------------------------------------------------------------------
 
 class _AgendaView extends StatelessWidget {
   const _AgendaView();
-
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.calendar_month, size: 60, color: Colors.orange.shade700),
+          Icon(Icons.calendar_month, size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 16),
           Text(
-            'Citas de Hoy',
-            style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold),
+            'Pantalla de Mi Agenda', 
+            style: GoogleFonts.poppins(fontSize: 18, color: Colors.grey.shade600)
           ),
         ],
       ),
@@ -85,20 +88,19 @@ class _AgendaView extends StatelessWidget {
   }
 }
 
-class _ServiciosView extends StatelessWidget {
-  const _ServiciosView();
-
+class _HistorialView extends StatelessWidget {
+  const _HistorialView();
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.content_cut, size: 60, color: Colors.orange.shade700),
+          Icon(Icons.history, size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 16),
           Text(
-            'Historial de Servicios',
-            style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold),
+            'Pantalla de Historial', 
+            style: GoogleFonts.poppins(fontSize: 18, color: Colors.grey.shade600)
           ),
         ],
       ),
@@ -108,18 +110,17 @@ class _ServiciosView extends StatelessWidget {
 
 class _PerfilTrabajadorView extends StatelessWidget {
   const _PerfilTrabajadorView();
-
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.badge, size: 60, color: Colors.orange.shade700),
+          Icon(Icons.person, size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 16),
           Text(
-            'Perfil Empleado',
-            style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold),
+            'Pantalla de Perfil Trabajador', 
+            style: GoogleFonts.poppins(fontSize: 18, color: Colors.grey.shade600)
           ),
         ],
       ),

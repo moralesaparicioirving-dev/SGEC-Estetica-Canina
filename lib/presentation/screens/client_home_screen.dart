@@ -330,18 +330,131 @@ class _PerfilView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: ListView(
+        padding: const EdgeInsets.all(24.0),
         children: [
-          const Icon(Icons.person_outline, size: 60, color: Color(0xFF00695C)),
-          const SizedBox(height: 16),
+          // 1. Foto de Perfil y Datos del Cliente
+          Center(
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 50,
+                  backgroundColor: const Color(0xFF00695C).withOpacity(0.1),
+                  child: const Icon(
+                    Icons.person,
+                    size: 50,
+                    color: Color(0xFF00695C),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Jesús Cliente', // Aquí irá el nombre real desde la BD
+                  style: GoogleFonts.poppins(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                Text(
+                  'jesus@correo.com',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 40),
+          
+          // 2. Título de la sección de Menú
           Text(
-            'Mi Perfil',
-            style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold),
+            'Ajustes de la Cuenta',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 16),
+          
+          // 3. Opciones del Menú usando nuestro "Molde" (Widget Auxiliar)
+          _crearOpcionMenu(
+            icono: Icons.pets,
+            titulo: 'Mis Mascotas',
+            colorIcono: const Color(0xFF00695C),
+            alPresionar: () {
+              // Navegar a la pantalla de mascotas
+            },
+          ),
+          _crearOpcionMenu(
+            icono: Icons.history,
+            titulo: 'Historial de Servicios',
+            colorIcono: const Color(0xFF00695C),
+            alPresionar: () {},
+          ),
+          _crearOpcionMenu(
+            icono: Icons.notifications_none,
+            titulo: 'Notificaciones',
+            colorIcono: const Color(0xFF00695C),
+            alPresionar: () {},
+          ),
+          _crearOpcionMenu(
+            icono: Icons.help_outline,
+            titulo: 'Ayuda y Soporte',
+            colorIcono: const Color(0xFF00695C),
+            alPresionar: () {},
+          ),
+          
+          const SizedBox(height: 24),
+          const Divider(), // Una línea separadora sutil
+          const SizedBox(height: 24),
+          
+          // 4. Botón de Cerrar Sesión (Destacado en rojo)
+          _crearOpcionMenu(
+            icono: Icons.logout,
+            titulo: 'Cerrar Sesión',
+            colorIcono: Colors.red.shade400,
+            textoColor: Colors.red.shade400,
+            alPresionar: () {
+              // Lógica para regresar a la pantalla de Login
+            },
           ),
         ],
       ),
+    );
+  }
+
+  // 🔥 TÉCNICA PRO: Nuestro "Molde" para no repetir código
+  Widget _crearOpcionMenu({
+    required IconData icono,
+    required String titulo,
+    required Color colorIcono,
+    Color? textoColor,
+    required VoidCallback alPresionar,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(vertical: 4), // Un poco de espacio
+      leading: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: colorIcono.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icono, color: colorIcono, size: 22),
+      ),
+      title: Text(
+        titulo,
+        style: GoogleFonts.poppins(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: textoColor ?? Colors.black87,
+        ),
+      ),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
+      onTap: alPresionar,
     );
   }
 }
