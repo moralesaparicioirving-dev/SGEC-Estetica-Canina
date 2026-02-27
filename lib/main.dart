@@ -1,9 +1,8 @@
-import 'package:estetica_canina_m/presentation/screens/login_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:tu_proyecto/presentation/screens/worker_home_screen.dart';
-
+import 'package:estetica_canina_m/presentation/screens/worker_home_screen.dart';
+import 'package:estetica_canina_m/presentation/screens/login_screen.dart';
 void main() {
   // ProviderScope es vital: permite que Riverpod gestione la memoria de la app
   runApp(const ProviderScope(child: MyApp()));
@@ -24,7 +23,7 @@ class MyApp extends StatelessWidget {
         textTheme: GoogleFonts.poppinsTextTheme(), // Usamos la fuente Poppins (moderna y limpia)
       ),
       // Esta será la primera pantalla que vean al abrir la app
-      home: const WorkerHomeScreen(),
+      home:LoginScreen(),
     );
   }
 }
