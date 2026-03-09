@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:estetica_canina_m/presentation/screens/client_home_screen.dart';
 import 'package:estetica_canina_m/presentation/screens/worker_home_screen.dart';
+import 'package:estetica_canina_m/services/api_service.dart';
 
 // Opcional: Si vas a manejar el estado con Riverpod desde aquí, 
 // puedes cambiar StatefulWidget por ConsumerStatefulWidget en el futuro.
@@ -17,12 +18,13 @@ class _LoginScreenState extends State<LoginScreen> {
   // true = Cliente, false = Trabajador/Groomer
   bool isClientLogin = true;
 
-  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _usuarioController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  bool _estaCargando = false; // Para mostrar una ruedita de carga luego
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _usuarioController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -153,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 children: [
                   _buildTextField(
-                    controller: _emailController,
+                    controller: _usuarioController,
                     hintText: 'Correo electrónico',
                     icon: Icons.email_outlined,
                   ),
@@ -192,16 +194,46 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         elevation: 5,
                       ),
-                      onPressed: () {
-                        // Evaluamos si el selector está en Cliente o en Trabajador
-                        if (isClientLogin) {
-                          // Usamos pushReplacement para que el usuario NO pueda regresar al Login 
-                          // presionando el botón de "Atrás" de su teléfono.
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(builder: (context) => const ClientHomeScreen()),
+                      onPressed: () async {
+                        // 1. Validar que no estén vacíos
+                        if (_usuarioController.text.isEmpty || _passwordController.text.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Por favor llena ambos campos')),
+                          );
+                          return;
+                        }
+
+                        // 2. Mostrar ruedita de carga (opcional, pero buena práctica)
+                        // Aquí podrías cambiar _estaCargando a true con un setState si es un StatefulWidget
+
+                        // 3. Llamar al servidor de tu compañera
+                        final api = ApiService();
+                        final respuesta = await api.iniciarSesion(
+                          _usuarioController.text, 
+                          _passwordController.text
+                        );
+
+                        // 4. Analizar la respuesta del servidor
+                        if (respuesta.containsKey('error')) {
+                          // Si la contraseña está mal o no hay conexión, mostramos el error
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(respuesta['error']),
+                              backgroundColor: Colors.red,
+                            ),
                           );
                         } else {
+                          // ¡ÉXITO! El servidor nos dejó pasar
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('¡Conexión Exitosa!'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                          
+                          // Aquí es donde leeríamos si es "cliente" o "trabajador" para 
+                          // mandarlo a su pantalla correspondiente. Por ahora, si es éxito, 
+                          // lo mandamos al WorkerHomeScreen como prueba:
                           Navigator.pushReplacement(
                             context,
                             MaterialPageRoute(builder: (context) => const WorkerHomeScreen()),
