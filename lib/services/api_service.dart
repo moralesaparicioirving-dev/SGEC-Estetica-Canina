@@ -5,7 +5,7 @@ class ApiService {
   // ATENCIÓN AQUÍ: Esta es la dirección del servidor de tu compañera.
   // Si pruebas en un emulador de Android, localhost es 10.0.2.2
   // Si pruebas en tu celular físico, tendrás que poner la IP WiFi de la compu de ella (ej. 192.168.1.75:8000)
-  static const String baseUrl = 'http://192.168.0.13:8000/api';
+  static const String baseUrl = 'http://192.168.0.8:8000/api';
   
   // --- 1. Función para el Login (Preparada para cuando ella tenga el endpoint) ---
   Future<Map<String, dynamic>> iniciarSesion(String usuario, String password) async {
@@ -18,8 +18,8 @@ class ApiService {
         url,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          'username': usuario,
-          'password': password,
+          "username": usuario,     // Usamos la variable que recibe tu función
+          "password": password     // Usamos la variable que recibe tu función
         }),
       );
 
@@ -43,7 +43,7 @@ class ApiService {
       if (respuesta.statusCode == 200) {
         // Extraemos la lista de citas del texto que nos mandó Django
         final datos = jsonDecode(respuesta.body);
-        return datos['citas'] ?? [];
+        return datos['data'] ?? [];
       } else {
         return [];
       }
@@ -52,4 +52,33 @@ class ApiService {
       return [];
     }
   }
+
+  // --- 3. Función para Completar el Servicio ---
+  Future<bool> completarServicio(int idCita) async {
+    try {
+      // OJO: Asegúrate de que esta URL coincida exactamente con la de urls.py en Django
+      final url = Uri.parse('$baseUrl/actualizar_estado_cita/$idCita/'); 
+      
+      final respuesta = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        // Aquí asumimos que el estado "Completado" o "Finalizado" es el ID número 3 en tu BD. 
+        // Si no funciona, lo cambiamos al ID correcto (puedes verlo en phpMyAdmin -> tabla estado_cita).
+        body: jsonEncode({
+          "estado_id": 3 
+        }),
+      );
+
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        return datos['ok'] == true;
+      }
+      return false;
+    } catch (e) {
+      print('Error al completar servicio: $e');
+      return false;
+    }
+  }
 }
+
+  
