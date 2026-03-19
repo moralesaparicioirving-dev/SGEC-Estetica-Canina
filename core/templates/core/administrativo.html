@@ -210,6 +210,7 @@ tbody tr:last-child td{border-bottom:none;}
       <div class="menu-item" data-page="mascotas"><span class="menu-icon">🐶</span><span class="menu-text">Mascotas</span></div>
       <div class="menu-item" data-page="citas"><span class="menu-icon">📅</span><span class="menu-text">Citas</span></div>
       <div class="menu-item" data-page="disponibilidad"><span class="menu-icon">🗓</span><span class="menu-text">Disponibilidad</span></div>
+      <div class="menu-item" data-page="citas_app" id="menuCitasApp"><span class="menu-icon">📱</span><span class="menu-text">Citas App <span id="badgeApp" style="background:#e74a3b;color:white;border-radius:10px;padding:1px 7px;font-size:11px;margin-left:4px;display:none">0</span></span></div>
     </div>
   </nav>
   <button class="toggle-btn" id="toggleSidebar">‹</button>
@@ -328,6 +329,26 @@ tbody tr:last-child td{border-bottom:none;}
         <h3 style="font-size:15px;color:#1a1f2e;font-weight:700;margin:20px 0 12px;">👤 Estilistas Ocupados</h3>
         <div class="disp-grid" id="disp-estilistas"></div>
         <div id="disp-libre" style="display:none;text-align:center;padding:20px;color:#1cc88a;font-weight:700;">✅ No hay citas para esta fecha. Todos los estilistas están disponibles.</div>
+      </div>
+    </div>
+
+
+    <!-- CITAS DESDE APP MÓVIL -->
+    <div class="page-content" id="citas_app">
+      <h1 class="page-title">📱 Citas desde la App Móvil</h1>
+      <p style="color:#858796;margin-bottom:20px;font-size:14px;">Estas citas fueron agendadas por clientes desde la app. Acéptalas o recházalas.</p>
+      <div class="data-table">
+        <div class="table-toolbar">
+          <span style="font-weight:700;color:#1a1f2e;">Solicitudes Pendientes de Aprobación</span>
+          <button class="btn-action btn-primary" onclick="cargarCitasApp()">🔄 Actualizar</button>
+        </div>
+        <table id="tablaApp">
+          <thead><tr>
+            <th>#</th><th>Mascota</th><th>Cliente</th><th>Fecha</th><th>Hora</th>
+            <th>Observaciones</th><th>Estado</th><th>Acciones</th>
+          </tr></thead>
+          <tbody id="tbodyApp"><tr><td colspan="8" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
+        </table>
       </div>
     </div>
 
@@ -686,6 +707,7 @@ function initNavigation(){
       if(page==='pagos') cargarPagos();
       if(page==='mascotas') cargarMascotas();
       if(page==='citas') cargarCitas();
+      if(page==='citas_app') cargarCitasApp();
       if(page==='disponibilidad'){
         document.getElementById('disp-fecha').valueAsDate=new Date();
         cargarDisponibilidad();
@@ -1337,6 +1359,61 @@ async function cargarDisponibilidad(){
 }
 
 // ─── UTILS ────────────────────────────────────────────────────────────────────
+
+// ─── CITAS DESDE APP MÓVIL ────────────────────────────────────────────────────
+async function cargarCitasApp(){
+  const r = await apiFetch('/api/citas/?pendientes_app=1');
+  const tbody = document.getElementById('tbodyApp');
+  const badge = document.getElementById('badgeApp');
+  if(!r.ok){ tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#e74a3b;">Error al cargar</td></tr>'; return; }
+  const data = r.data;
+  // Actualizar badge en el menú
+  if(data.length > 0){ badge.textContent=data.length; badge.style.display='inline'; }
+  else { badge.style.display='none'; }
+  if(data.length===0){ tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#1cc88a;padding:30px">✅ No hay citas pendientes de la app</td></tr>'; return; }
+  tbody.innerHTML = data.map(c=>`
+    <tr>
+      <td><strong>#${c.clave}</strong></td>
+      <td>🐕 ${c.mascota_nombre}</td>
+      <td>${c.cliente_nombre}</td>
+      <td>${c.fecha}</td>
+      <td>${c.hora}</td>
+      <td style="max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.observaciones||'—'}</td>
+      <td><span style="background:#f6c23e;color:#1a1f2e;padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700;">${c.estado}</span></td>
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn-action" style="background:#1cc88a;color:white;padding:6px 12px;font-size:12px;" onclick="responderCitaApp(${c.clave},'aceptar')">✅ Aceptar</button>
+        <button class="btn-action" style="background:#e74a3b;color:white;padding:6px 12px;font-size:12px;" onclick="responderCitaApp(${c.clave},'rechazar')">❌ Rechazar</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function responderCitaApp(citaId, accion){
+  // Buscar IDs de estado según acción
+  const cats = await apiFetch('/api/catalogos/');
+  const estados = cats.estados_cita || [];
+  let estadoTarget;
+  if(accion==='aceptar'){
+    estadoTarget = estados.find(e=>e.nombre.toLowerCase().includes('programad') || e.nombre.toLowerCase().includes('confirm'));
+  } else {
+    estadoTarget = estados.find(e=>e.nombre.toLowerCase().includes('cancelad') || e.nombre.toLowerCase().includes('rechaz'));
+  }
+  if(!estadoTarget){ showToast('No se encontró el estado "'+accion+'" en la BD','error'); return; }
+  const r = await apiFetch('/api/citas/'+citaId+'/estado/', {
+    method:'POST', body: JSON.stringify({estado_id: estadoTarget.clave})
+  });
+  if(r.ok){ showToast(accion==='aceptar'?'✅ Cita aceptada y agendada':'❌ Cita rechazada','success'); cargarCitasApp(); }
+  else { showToast('Error: '+r.error,'error'); }
+}
+
+// Cargar badge al iniciar
+(async()=>{
+  const r = await apiFetch('/api/citas/?pendientes_app=1');
+  if(r.ok && r.data.length>0){
+    const badge = document.getElementById('badgeApp');
+    badge.textContent=r.data.length; badge.style.display='inline';
+  }
+})();
+
 function cerrarModal(id){document.getElementById(id).classList.remove('open');}
 function showError(id){const e=document.getElementById(id);if(e)e.classList.add('show');}
 function hideError(id){const e=document.getElementById(id);if(e)e.classList.remove('show');}

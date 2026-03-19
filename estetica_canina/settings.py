@@ -1,12 +1,21 @@
+import os
 from pathlib import Path
+import pymysql
+
+# Soporte para MySQL/MariaDB
+pymysql.version_info = (2, 2, 1, "final", 0)
+pymysql.install_as_MySQLdb()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-1g!*a2(wxf3@vd$8wb_8p$3dr(+yb+a0c#^vep@d9k!@4pc_mu'
-
+# ── SEGURIDAD ─────────────────────────────────────────────────────────────────
+SECRET_KEY = 'django-insecure-cambia-esta-clave-en-produccion-!@#$%^&*()'
 DEBUG = True
+
+# Permite conexión desde navegador, emulador Android y dispositivos reales en la misma red
 ALLOWED_HOSTS = ['*']
 
+# ── APPS INSTALADAS ───────────────────────────────────────────────────────────
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -14,10 +23,18 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+
+    # Librerías para la app móvil (Flutter)
+    'rest_framework',
+    'corsheaders',
+
+    # App principal
     'core',
 ]
 
+# ── MIDDLEWARE ─────────────────────────────────────────────────────────────────
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',   # DEBE ir primero para CORS/Flutter
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -27,15 +44,20 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+# ── CORS: Permite que Flutter se conecte desde cualquier origen ───────────────
+CORS_ALLOW_ALL_ORIGINS = True
+
 ROOT_URLCONF = 'estetica_canina.urls'
 
+# ── TEMPLATES ─────────────────────────────────────────────────────────────────
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [os.path.join(BASE_DIR, 'templates')],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
+                'django.template.context_processors.debug',
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
@@ -46,14 +68,14 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'estetica_canina.wsgi.application'
 
-# ── BASE DE DATOS ───────────────────────────────────────────────────────────
-# Cambia USER, PASSWORD y HOST según tu configuración local
+# ── BASE DE DATOS MySQL ───────────────────────────────────────────────────────
+# IMPORTANTE: El nombre de la BD es "estetica_canina" (con guion bajo, sin espacio)
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'estetica canina',   # nombre de la BD con espacio
+        'NAME': 'estetica canina',
         'USER': 'root',
-        'PASSWORD': '',
+        'PASSWORD': '',          # Cambia si tu MySQL tiene contraseña
         'HOST': 'localhost',
         'PORT': '3306',
         'OPTIONS': {
@@ -62,11 +84,25 @@ DATABASES = {
     }
 }
 
+# ── REGIONAL (Tijuana / México) ───────────────────────────────────────────────
 LANGUAGE_CODE = 'es-mx'
 TIME_ZONE = 'America/Tijuana'
 USE_I18N = True
-USE_TZ = False   # False para que fecha_Pago use datetime local sin timezone
+USE_TZ = False   # False para que las fechas/horas no usen UTC en la BD
 
+# ── ARCHIVOS ESTÁTICOS ────────────────────────────────────────────────────────
 STATIC_URL = '/static/'
+STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# ── DRF (Django REST Framework) ───────────────────────────────────────────────
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.AllowAny',
+    ],
+}

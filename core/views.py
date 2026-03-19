@@ -1,45 +1,135 @@
+"""
+views.py — Proyecto Estética Canina UNIFICADO
+=============================================
+Login directo contra la tabla `empleado` en MySQL.
+NO requiere crear superusuarios en Django.
+El rol se detecta por el área del puesto del empleado.
+"""
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
-import json
-from django.utils import timezone
 from django.db.models import Sum, Count, Q
+from django.utils import timezone
+import json
+from datetime import datetime, timedelta
+
 from .models import (
-    Empleado, Cliente, EstadoCliente, TelefonoCliente,
+    Area, Puesto,
+    Empleado, TelefonoEmpleado,
+    Cliente, EstadoCliente, TelefonoCliente,
     Mascota, Raza, EstadoMascota, Tamano,
     Cita, EstadoCita, DetalleCita,
-    Servicio, Pago, TipoPago, Area, Puesto,
-    TelefonoEmpleado
+    Servicio, Pago, TipoPago,
 )
 
-def _es_gerente(empleado):
-    return 'gerente' in empleado.puesto.area.nombre.lower()
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# UTILIDADES INTERNAS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _get_rol(empleado):
+    """
+    Detecta el rol leyendo el nombre del área del puesto.
+    Ajusta las palabras clave según los nombres de área en tu BD.
+    """
+    area = empleado.puesto.area.nombre.lower()
+    if 'gerente' in area or 'gerencia' in area:
+        return 'gerencia'
+    elif 'recepcion' in area or 'admin' in area or 'recepción' in area:
+        return 'admin'
+    else:
+        return 'estilista'
 
 
+def _calcular_precio(precio_base, tamano_clave):
+    """Ajusta precio según tamaño del perro."""
+    precio = float(precio_base)
+    if tamano_clave == 2:
+        return round(precio * 2, 2)
+    elif tamano_clave == 3:
+        return round(precio * 3, 2)
+    return round(precio, 2)
+
+
+def _require_login(request):
+    """Verifica que el empleado haya iniciado sesión via sesión Django."""
+    return 'empleado_id' in request.session
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# AUTENTICACIÓN — LOGIN DIRECTO A LA BD (sin Django Auth / superusuarios)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@csrf_exempt
 def login_view(request):
+    """
+    Login unificado para WEB y APP MÓVIL (Flutter).
+    Valida directo contra la tabla empleado en MySQL.
+    No necesita createsuperuser ni Django Auth.
+    """
     if request.method == "POST":
-        username = request.POST.get("username", "").strip()
-        password = request.POST.get("password", "").strip()
-        todos = Empleado.objects.select_related('puesto__area').all()
-        encontrado = None
-        for emp in todos:
-            if emp.usuario.strip().lower() == username.lower():
-                if emp.claveacceso.strip() == password:
-                    encontrado = emp
-                    break
-        if encontrado:
-            request.session['empleado_id'] = encontrado.clave
-            request.session['empleado_nombre'] = f"{encontrado.nombre.strip()} {encontrado.primerapel.strip()}"
-            request.session['empleado_area_nombre'] = encontrado.puesto.area.nombre
-            request.session['empleado_area'] = encontrado.puesto.area.clave
-            request.session['empleado_puesto'] = encontrado.puesto.nombre
-            if 'gerente' in encontrado.puesto.area.nombre.lower():
-                return redirect('gerencia')
-            else:
-                return redirect('administrativo')
+
+        es_api = request.content_type == 'application/json'
+
+        if es_api:
+            try:
+                body = json.loads(request.body)
+            except Exception:
+                return JsonResponse({"ok": False, "error": "JSON inválido"}, status=400)
+            username_p = body.get("username", "").strip()
+            password_p = body.get("password", "").strip()
         else:
+            username_p = request.POST.get("username", "").strip()
+            password_p = request.POST.get("password", "").strip()
+
+        encontrado = None
+        try:
+            todos = Empleado.objects.select_related('puesto__area').all()
+            for emp in todos:
+                if emp.usuario.strip().lower() == username_p.lower():
+                    if emp.claveacceso.strip() == password_p:
+                        encontrado = emp
+                        break
+        except Exception as e:
+            if es_api:
+                return JsonResponse({"ok": False, "error": str(e)}, status=500)
+            messages.error(request, "Error al conectar con la base de datos")
+            return render(request, "core/index.html")
+
+        if encontrado:
+            rol = _get_rol(encontrado)
+            nombre_display = f"{encontrado.nombre.strip()} {encontrado.primerapel.strip()}"
+
+            request.session['empleado_id']     = encontrado.clave
+            request.session['empleado_nombre'] = nombre_display
+            request.session['empleado_area']   = encontrado.puesto.area.nombre
+            request.session['empleado_puesto'] = encontrado.puesto.nombre
+            request.session['empleado_rol']    = rol
+
+            if es_api:
+                return JsonResponse({
+                    "ok": True,
+                    "rol": rol,
+                    "nombre": nombre_display,
+                    "empleado_id": encontrado.clave,
+                    "area": encontrado.puesto.area.nombre,
+                    "puesto": encontrado.puesto.nombre,
+                })
+
+            if rol == 'gerencia':
+                return redirect('gerencia')
+            elif rol == 'admin':
+                return redirect('administrativo')
+            else:
+                return redirect('estilista_dashboard')
+
+        else:
+            if es_api:
+                return JsonResponse({"ok": False, "error": "Usuario o contraseña incorrectos"}, status=401)
             messages.error(request, "Usuario o contraseña incorrectos")
+
     return render(request, "core/index.html")
 
 
@@ -47,30 +137,27 @@ def logout_view(request):
     request.session.flush()
     return redirect('login')
 
-
-def _require_session(request):
-    return 'empleado_id' in request.session
-
-
-def _require_gerente(request):
-    area_nombre = request.session.get('empleado_area_nombre', '')
-    return 'gerente' in area_nombre.lower()
-
+# ═══════════════════════════════════════════════════════════════════════════════
+# VISTAS WEB
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def administrativo(request):
-    if not _require_session(request):
+    """Vista del Administrador/Recepcionista."""
+    if not _require_login(request):
         return redirect('login')
-    nombre = request.session.get('empleado_nombre', '')
-    iniciales = ''.join(p[0].upper() for p in nombre.split()[:2]) if nombre else 'U'
+    nombre = request.session.get('empleado_nombre', request.user.username)
+    iniciales = ''.join(p[0].upper() for p in nombre.split()[:2]) if nombre else 'A'
     return render(request, "core/administrativo.html", {
         'empleado': {'nombre': nombre, 'iniciales': iniciales}
     })
 
 
 def gerencia(request):
-    if not _require_session(request):
+    """Vista de Gerencia. Solo accesible para empleados con rol gerencia."""
+    if not _require_login(request):
         return redirect('login')
-    if not _require_gerente(request):
+    rol = request.session.get('empleado_rol', '')
+    if rol != 'gerencia':
         return redirect('administrativo')
     nombre = request.session.get('empleado_nombre', '')
     puesto = request.session.get('empleado_puesto', 'Gerente')
@@ -80,8 +167,62 @@ def gerencia(request):
     })
 
 
-# ── API CLIENTES ──────────────────────────────────────────────────────────────
-# FIX #2: Soporte completo para multiples telefonos por cliente
+def estilista_view(request):
+    """Vista del Estilista: muestra las citas del día asignadas a él."""
+    if not _require_login(request):
+        return redirect('login')
+
+    nombre_display = request.session.get('empleado_nombre', request.user.username)
+    empleado_id = request.session.get('empleado_id')
+    empleado_obj = None
+
+    if empleado_id:
+        try:
+            empleado_obj = Empleado.objects.get(clave=empleado_id)
+        except Empleado.DoesNotExist:
+            pass
+
+    iniciales = ''.join(p[0].upper() for p in nombre_display.split()[:2]) if nombre_display else 'E'
+    hoy = timezone.now().date()
+
+    # Filtrar citas de hoy para este estilista
+    citas_hoy = Cita.objects.filter(
+        fecha=hoy, empleado=empleado_obj
+    ).select_related('mascota__raza', 'estado_cita').order_by('hora')
+
+    # Enriquecer citas con datos de servicio
+    for cita in citas_hoy:
+        detalle = DetalleCita.objects.filter(cita=cita).select_related('servicio').first()
+        cita.servicio_nombre = detalle.servicio.nombre if detalle else "Sin servicio"
+        cita.nombre_estado = cita.estado_cita.nombre if cita.estado_cita else "Pendiente"
+        cita.raza_nombre = cita.mascota.raza.nombre if cita.mascota.raza else "N/A"
+
+    context = {
+        'empleado': {'nombre': nombre_display, 'iniciales': iniciales},
+        'hoy': hoy,
+        'citas': citas_hoy,
+        'stats': {
+            'pendientes': citas_hoy.filter(estado_cita__nombre__icontains='Pendiente').count(),
+            'en_proceso': citas_hoy.filter(estado_cita__nombre__icontains='Proceso').count(),
+            'terminadas': citas_hoy.filter(estado_cita__nombre__icontains='Finaliz').count(),
+        }
+    }
+    return render(request, "core/estilista_dashboard.html", context)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# API MÓVIL (Flutter) — LOGIN
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@csrf_exempt
+def api_login(request):
+    """Alias del login para la ruta /api/login/ que usa Flutter."""
+    return login_view(request)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# API CLIENTES
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @csrf_exempt
 def api_clientes(request):
@@ -89,11 +230,10 @@ def api_clientes(request):
         q = request.GET.get('q', '').strip()
         qs = Cliente.objects.select_related('estado').all()
         if q:
-            qs = qs.filter(Q(nombre__icontains=q)|Q(primerapel__icontains=q)|Q(correo__icontains=q))
+            qs = qs.filter(Q(nombre__icontains=q) | Q(primerapel__icontains=q) | Q(correo__icontains=q))
         data = []
         for c in qs:
             telefonos = list(TelefonoCliente.objects.filter(cliente=c).values('clave', 'telefono'))
-            mascotas_count = Mascota.objects.filter(cliente=c).count()
             data.append({
                 "clave": c.clave,
                 "nombre": c.nombre,
@@ -104,7 +244,7 @@ def api_clientes(request):
                 "telefonos": telefonos,
                 "estado": c.estado.nombre,
                 "estado_id": c.estado.clave,
-                "mascotas": mascotas_count,
+                "mascotas": Mascota.objects.filter(cliente=c).count(),
             })
         return JsonResponse({"ok": True, "data": data})
 
@@ -119,6 +259,7 @@ def api_clientes(request):
                 correo=body.get("correo") or None,
                 estado=estado_obj
             )
+            # Soporte para múltiples teléfonos o uno solo
             telefonos = body.get("telefonos", [])
             tel_simple = body.get("telefono", "").strip()
             if not telefonos and tel_simple:
@@ -130,15 +271,19 @@ def api_clientes(request):
             return JsonResponse({"ok": True, "clave": cliente.clave})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
-    return JsonResponse({"ok": False, "error": "Metodo no permitido"})
+
+    return JsonResponse({"ok": False, "error": "Método no permitido"})
 
 
 @csrf_exempt
 def api_cliente_detalle(request, pk):
     cliente = get_object_or_404(Cliente, clave=pk)
+
     if request.method == "GET":
         telefonos = list(TelefonoCliente.objects.filter(cliente=cliente).values('clave', 'telefono'))
-        mascotas = Mascota.objects.filter(cliente=cliente).select_related('raza')
+        mascotas = list(Mascota.objects.filter(cliente=cliente).select_related('raza').values(
+            'clave', 'nombre', 'raza__nombre'
+        ))
         return JsonResponse({"ok": True, "data": {
             "clave": cliente.clave,
             "nombre": cliente.nombre,
@@ -149,8 +294,9 @@ def api_cliente_detalle(request, pk):
             "telefonos": telefonos,
             "estado": cliente.estado.nombre,
             "estado_id": cliente.estado.clave,
-            "mascotas": [{"nombre": m.nombre, "raza": m.raza.nombre} for m in mascotas],
+            "mascotas": mascotas,
         }})
+
     elif request.method == "PUT":
         try:
             body = json.loads(request.body)
@@ -160,18 +306,20 @@ def api_cliente_detalle(request, pk):
             cliente.correo = body.get("correo") or None
             cliente.estado = EstadoCliente.objects.get(clave=body.get("estado_id", 1))
             cliente.save()
-            telefonos_nuevos = body.get("telefonos", [])
-            tel_simple = body.get("telefono", "").strip()
-            if not telefonos_nuevos and tel_simple:
-                telefonos_nuevos = [{"telefono": tel_simple}]
+            # Reemplazar teléfonos
             TelefonoCliente.objects.filter(cliente=cliente).delete()
-            for tel in telefonos_nuevos:
+            telefonos = body.get("telefonos", [])
+            tel_simple = body.get("telefono", "").strip()
+            if not telefonos and tel_simple:
+                telefonos = [{"telefono": tel_simple}]
+            for tel in telefonos:
                 tel_val = tel.strip() if isinstance(tel, str) else tel.get("telefono", "").strip()
                 if tel_val:
                     TelefonoCliente.objects.create(telefono=tel_val, cliente=cliente)
             return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     elif request.method == "DELETE":
         try:
             estado_inactivo = EstadoCliente.objects.get(nombre__icontains='Inactivo')
@@ -180,36 +328,41 @@ def api_cliente_detalle(request, pk):
             return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     return JsonResponse({"ok": False})
 
 
-# ── API MASCOTAS ──────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+# API MASCOTAS
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @csrf_exempt
 def api_mascotas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
+        cliente_id = request.GET.get('cliente_id')
         qs = Mascota.objects.select_related('cliente', 'raza__tamano', 'estado_mascota').all()
         if q:
-            qs = qs.filter(Q(nombre__icontains=q)|Q(cliente__nombre__icontains=q))
-        data = []
-        for m in qs:
-            data.append({
-                "clave": m.clave,
-                "nombre": m.nombre,
-                "fechaNac": str(m.fechanac) if m.fechanac else '',
-                "peso": str(m.peso) if m.peso else '',
-                "observaciones": m.observaciones or '',
-                "estado": m.estado_mascota.nombre,
-                "estado_id": m.estado_mascota.clave,
-                "cliente_id": m.cliente.clave,
-                "cliente_nombre": f"{m.cliente.nombre} {m.cliente.primerapel}",
-                "raza_id": m.raza.clave,
-                "raza_nombre": m.raza.nombre,
-                "tamano_id": m.raza.tamano.clave,
-                "tamano_nombre": m.raza.tamano.nombre,
-            })
+            qs = qs.filter(Q(nombre__icontains=q) | Q(cliente__nombre__icontains=q))
+        if cliente_id:
+            qs = qs.filter(cliente_id=cliente_id)
+        data = [{
+            "clave": m.clave,
+            "nombre": m.nombre,
+            "fechaNac": str(m.fechanac) if m.fechanac else '',
+            "peso": str(m.peso) if m.peso else '',
+            "observaciones": m.observaciones or '',
+            "estado": m.estado_mascota.nombre,
+            "estado_id": m.estado_mascota.clave,
+            "cliente_id": m.cliente.clave,
+            "cliente_nombre": f"{m.cliente.nombre} {m.cliente.primerapel}",
+            "raza_id": m.raza.clave,
+            "raza_nombre": m.raza.nombre,
+            "tamano_id": m.raza.tamano.clave,
+            "tamano_nombre": m.raza.tamano.nombre,
+        } for m in qs]
         return JsonResponse({"ok": True, "data": data})
+
     elif request.method == "POST":
         try:
             body = json.loads(request.body)
@@ -225,12 +378,14 @@ def api_mascotas(request):
             return JsonResponse({"ok": True, "clave": mascota.clave})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     return JsonResponse({"ok": False})
 
 
 @csrf_exempt
 def api_mascota_detalle(request, pk):
     mascota = get_object_or_404(Mascota, clave=pk)
+
     if request.method == "PUT":
         try:
             body = json.loads(request.body)
@@ -245,6 +400,7 @@ def api_mascota_detalle(request, pk):
             return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     elif request.method == "DELETE":
         try:
             mascota.estado_mascota = EstadoMascota.objects.get(nombre__icontains='Inactivo')
@@ -252,42 +408,36 @@ def api_mascota_detalle(request, pk):
             return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     return JsonResponse({"ok": False})
 
 
-# ── API CITAS ─────────────────────────────────────────────────────────────────
-# FIX #3: Citas con detalle_cita (servicios + empleado), validacion de disponibilidad,
-#          calculo automatico de precio segun tamano del canino.
-
-def _calcular_precio(precio_base, tamano_clave):
-    precio = float(precio_base)
-    if tamano_clave == 2:
-        return round(precio * 2, 2)
-    elif tamano_clave == 3:
-        return round(precio * 3, 2)
-    return round(precio, 2)
-
+# ═══════════════════════════════════════════════════════════════════════════════
+# API CITAS (Web + App Móvil)
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @csrf_exempt
 def api_citas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
-        qs = Cita.objects.select_related('mascota__cliente', 'mascota__raza__tamano', 'estado_cita').all().order_by('-fecha', '-hora')
+        solo_app = request.GET.get('pendientes_app') == '1'  # Filtro especial para admin: ver citas de la app
+        qs = Cita.objects.select_related(
+            'mascota__cliente', 'mascota__raza__tamano', 'estado_cita', 'empleado'
+        ).all().order_by('-fecha', '-hora')
         if q:
-            qs = qs.filter(Q(mascota__nombre__icontains=q)|Q(mascota__cliente__nombre__icontains=q))
+            qs = qs.filter(Q(mascota__nombre__icontains=q) | Q(mascota__cliente__nombre__icontains=q))
+        if solo_app:
+            qs = qs.filter(creada_desde_app=True, estado_cita__nombre__icontains='Pendiente')
         data = []
         for c in qs:
             detalles = DetalleCita.objects.filter(cita=c).select_related('servicio', 'empleado')
-            servicios_list = [
-                {
-                    "servicio_id": d.servicio.clave,
-                    "servicio_nombre": d.servicio.nombre,
-                    "empleado_id": d.empleado.clave,
-                    "empleado_nombre": f"{d.empleado.nombre.strip()} {d.empleado.primerapel.strip()}",
-                    "precio_aplicado": str(d.precioaplicado),
-                }
-                for d in detalles
-            ]
+            servicios_list = [{
+                "servicio_id": d.servicio.clave,
+                "servicio_nombre": d.servicio.nombre,
+                "empleado_id": d.empleado.clave,
+                "empleado_nombre": f"{d.empleado.nombre} {d.empleado.primerapel}",
+                "precio_aplicado": str(d.precioaplicado),
+            } for d in detalles]
             total_cita = sum(float(d.precioaplicado) for d in detalles)
             data.append({
                 "clave": c.clave,
@@ -303,8 +453,11 @@ def api_citas(request):
                 "tamano_id": c.mascota.raza.tamano.clave,
                 "tamano_nombre": c.mascota.raza.tamano.nombre,
                 "cliente_nombre": f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}",
+                "empleado_id": c.empleado.clave if c.empleado else None,
+                "empleado_nombre": f"{c.empleado.nombre} {c.empleado.primerapel}" if c.empleado else '',
                 "servicios": servicios_list,
                 "total": str(round(total_cita, 2)),
+                "creada_desde_app": c.creada_desde_app,
             })
         return JsonResponse({"ok": True, "data": data})
 
@@ -316,7 +469,7 @@ def api_citas(request):
             mascota = get_object_or_404(Mascota, clave=body["mascota_id"])
             tamano_clave = mascota.raza.tamano.clave
 
-            from datetime import datetime, timedelta
+            # Validar disponibilidad horaria (±30 min)
             hora_dt = datetime.strptime(hora, "%H:%M")
             hora_min = (hora_dt - timedelta(minutes=30)).strftime("%H:%M:%S")
             hora_max = (hora_dt + timedelta(minutes=30)).strftime("%H:%M:%S")
@@ -325,18 +478,36 @@ def api_citas(request):
                 fecha=fecha, hora__gte=hora_min, hora__lte=hora_max,
             ).exclude(estado_cita__nombre__in=['Cancelada', 'No asistio'])
             if conflicto.exists():
-                return JsonResponse({"ok": False, "error": "Ya existe una cita en esa fecha y hora (o muy cerca). Elige otro horario."})
+                return JsonResponse({"ok": False, "error": "Ya existe una cita en ese horario (±30 min). Elige otro horario."})
 
+            # Detectar si viene de Flutter
+            desde_app = body.get("desde_app", False)
+
+            # Si viene de Flutter, el estado inicial es "Pendiente" (requiere aprobación del admin)
+            if desde_app:
+                try:
+                    estado_obj = EstadoCita.objects.get(nombre__icontains='Pendiente')
+                except EstadoCita.DoesNotExist:
+                    estado_obj = get_object_or_404(EstadoCita, clave=1)
+            else:
+                estado_obj = get_object_or_404(EstadoCita, clave=body["estado_id"])
+
+            # Validar disponibilidad del estilista si se especifica
             servicios_data = body.get("servicios", [])
             for s in servicios_data:
-                emp_id = s["empleado_id"]
-                emp_ocupado = DetalleCita.objects.filter(
-                    empleado_id=emp_id, cita__fecha=fecha,
-                    cita__hora__gte=hora_min, cita__hora__lte=hora_max,
-                ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio'])
-                if emp_ocupado.exists():
-                    emp_obj = Empleado.objects.get(clave=emp_id)
-                    return JsonResponse({"ok": False, "error": f"El estilista {emp_obj.nombre.strip()} {emp_obj.primerapel.strip()} ya tiene una cita en ese horario."})
+                if "empleado_id" in s:
+                    emp_id = s["empleado_id"]
+                    emp_ocupado = DetalleCita.objects.filter(
+                        empleado_id=emp_id, cita__fecha=fecha,
+                        cita__hora__gte=hora_min, cita__hora__lte=hora_max,
+                    ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio'])
+                    if emp_ocupado.exists():
+                        emp_obj = Empleado.objects.get(clave=emp_id)
+                        return JsonResponse({"ok": False, "error": f"El estilista {emp_obj.nombre} ya tiene cita en ese horario."})
+
+            # Empleado principal (campo directo en Cita, para la vista del estilista)
+            empleado_id = body.get("empleado_id")
+            empleado_obj = get_object_or_404(Empleado, clave=empleado_id) if empleado_id else None
 
             cita = Cita.objects.create(
                 fecha=fecha, hora=hora,
@@ -344,24 +515,36 @@ def api_citas(request):
                 condicion_pelo=body.get("condicion_pelo", ""),
                 condicion_piel=body.get("condicion_piel", ""),
                 mascota=mascota,
-                estado_cita=get_object_or_404(EstadoCita, clave=body["estado_id"]),
+                estado_cita=estado_obj,
+                empleado=empleado_obj,
+                creada_desde_app=desde_app,
             )
+
             total = 0
             for s in servicios_data:
                 servicio = get_object_or_404(Servicio, clave=s["servicio_id"])
-                empleado = get_object_or_404(Empleado, clave=s["empleado_id"])
-                precio = _calcular_precio(servicio.precio, tamano_clave)
-                DetalleCita.objects.create(servicio=servicio, cita=cita, empleado=empleado, precioaplicado=precio)
-                total += precio
-            return JsonResponse({"ok": True, "clave": cita.clave, "total": total})
+                empleado = get_object_or_404(Empleado, clave=s["empleado_id"]) if "empleado_id" in s else empleado_obj
+                if empleado:
+                    precio = _calcular_precio(servicio.precio, tamano_clave)
+                    DetalleCita.objects.create(
+                        servicio=servicio, cita=cita,
+                        empleado=empleado, precioaplicado=precio
+                    )
+                    total += precio
+
+            msg = "Cita creada. Pendiente de aprobación del administrador." if desde_app else "Cita creada."
+            return JsonResponse({"ok": True, "clave": cita.clave, "total": total, "mensaje": msg})
+
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     return JsonResponse({"ok": False})
 
 
 @csrf_exempt
 def api_cita_detalle(request, pk):
     cita = get_object_or_404(Cita, clave=pk)
+
     if request.method == "PUT":
         try:
             body = json.loads(request.body)
@@ -370,7 +553,6 @@ def api_cita_detalle(request, pk):
             mascota = get_object_or_404(Mascota, clave=body["mascota_id"])
             tamano_clave = mascota.raza.tamano.clave
 
-            from datetime import datetime, timedelta
             hora_dt = datetime.strptime(hora, "%H:%M")
             hora_min = (hora_dt - timedelta(minutes=30)).strftime("%H:%M:%S")
             hora_max = (hora_dt + timedelta(minutes=30)).strftime("%H:%M:%S")
@@ -379,18 +561,19 @@ def api_cita_detalle(request, pk):
                 fecha=fecha, hora__gte=hora_min, hora__lte=hora_max,
             ).exclude(estado_cita__nombre__in=['Cancelada', 'No asistio']).exclude(clave=pk)
             if conflicto.exists():
-                return JsonResponse({"ok": False, "error": "Ya existe una cita en esa fecha y hora. Elige otro horario."})
+                return JsonResponse({"ok": False, "error": "Ya existe una cita en ese horario."})
 
             servicios_data = body.get("servicios", [])
             for s in servicios_data:
-                emp_id = s["empleado_id"]
-                emp_ocupado = DetalleCita.objects.filter(
-                    empleado_id=emp_id, cita__fecha=fecha,
-                    cita__hora__gte=hora_min, cita__hora__lte=hora_max,
-                ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio']).exclude(cita__clave=pk)
-                if emp_ocupado.exists():
-                    emp_obj = Empleado.objects.get(clave=emp_id)
-                    return JsonResponse({"ok": False, "error": f"El estilista {emp_obj.nombre.strip()} ya tiene una cita en ese horario."})
+                if "empleado_id" in s:
+                    emp_id = s["empleado_id"]
+                    emp_ocupado = DetalleCita.objects.filter(
+                        empleado_id=emp_id, cita__fecha=fecha,
+                        cita__hora__gte=hora_min, cita__hora__lte=hora_max,
+                    ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio']).exclude(cita__clave=pk)
+                    if emp_ocupado.exists():
+                        emp_obj = Empleado.objects.get(clave=emp_id)
+                        return JsonResponse({"ok": False, "error": f"El estilista {emp_obj.nombre} ya tiene cita en ese horario."})
 
             cita.fecha = fecha
             cita.hora = hora
@@ -399,32 +582,61 @@ def api_cita_detalle(request, pk):
             cita.condicion_piel = body.get("condicion_piel", "")
             cita.mascota = mascota
             cita.estado_cita = get_object_or_404(EstadoCita, clave=body["estado_id"])
+            empleado_id = body.get("empleado_id")
+            if empleado_id:
+                cita.empleado = get_object_or_404(Empleado, clave=empleado_id)
             cita.save()
 
             DetalleCita.objects.filter(cita=cita).delete()
             for s in servicios_data:
                 servicio = get_object_or_404(Servicio, clave=s["servicio_id"])
-                empleado = get_object_or_404(Empleado, clave=s["empleado_id"])
-                precio = _calcular_precio(servicio.precio, tamano_clave)
-                DetalleCita.objects.create(servicio=servicio, cita=cita, empleado=empleado, precioaplicado=precio)
+                empleado = get_object_or_404(Empleado, clave=s["empleado_id"]) if "empleado_id" in s else cita.empleado
+                if empleado:
+                    precio = _calcular_precio(servicio.precio, tamano_clave)
+                    DetalleCita.objects.create(
+                        servicio=servicio, cita=cita, empleado=empleado, precioaplicado=precio
+                    )
             return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     elif request.method == "DELETE":
         try:
             cita.delete()
             return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     return JsonResponse({"ok": False})
 
 
-# ── API DISPONIBILIDAD ────────────────────────────────────────────────────────
+@csrf_exempt
+def api_actualizar_estado_cita(request, pk):
+    """
+    Cambia el estado de una cita.
+    Usado por:
+     - Estilista (Flutter o web): actualiza 'En proceso' / 'Finalizado'
+     - Admin (web): Acepta o Rechaza citas que llegaron de la app
+    """
+    if request.method == "POST":
+        try:
+            body = json.loads(request.body)
+            nuevo_estado_id = body.get("estado_id")
+            cita = get_object_or_404(Cita, clave=pk)
+            estado = get_object_or_404(EstadoCita, clave=nuevo_estado_id)
+            cita.estado_cita = estado
+            cita.save()
+            return JsonResponse({"ok": True, "estado": estado.nombre})
+        except Exception as e:
+            return JsonResponse({"ok": False, "error": str(e)})
+    return JsonResponse({"ok": False, "error": "Método no permitido"})
+
 
 def api_disponibilidad(request):
+    """Retorna horarios ocupados en una fecha (para que Flutter no choque al agendar)."""
     fecha = request.GET.get('fecha', '')
     if not fecha:
-        return JsonResponse({"ok": False, "error": "Parametro fecha requerido"})
+        return JsonResponse({"ok": False, "error": "Parámetro fecha requerido"})
     citas_dia = Cita.objects.filter(fecha=fecha).exclude(
         estado_cita__nombre__in=['Cancelada', 'No asistio']
     ).select_related('mascota__cliente', 'estado_cita')
@@ -432,7 +644,7 @@ def api_disponibilidad(request):
     empleados_ocupados = {}
     for c in citas_dia:
         detalles = DetalleCita.objects.filter(cita=c).select_related('empleado', 'servicio')
-        empleados_cita = [f"{d.empleado.nombre.strip()} {d.empleado.primerapel.strip()}" for d in detalles]
+        empleados_cita = [f"{d.empleado.nombre} {d.empleado.primerapel}" for d in detalles]
         horarios_ocupados.append({
             "cita_id": c.clave,
             "hora": str(c.hora)[:5],
@@ -446,7 +658,7 @@ def api_disponibilidad(request):
             if eid not in empleados_ocupados:
                 empleados_ocupados[eid] = {
                     "empleado_id": eid,
-                    "nombre": f"{d.empleado.nombre.strip()} {d.empleado.primerapel.strip()}",
+                    "nombre": f"{d.empleado.nombre} {d.empleado.primerapel}",
                     "horas_ocupadas": []
                 }
             empleados_ocupados[eid]["horas_ocupadas"].append(str(c.hora)[:5])
@@ -458,33 +670,9 @@ def api_disponibilidad(request):
     })
 
 
-# ── API PAGO MONTO DESDE CITA ─────────────────────────────────────────────────
-
-def api_pago_monto_cita(request, cita_id):
-    cita = get_object_or_404(Cita, clave=cita_id)
-    detalles = DetalleCita.objects.filter(cita=cita).select_related('servicio', 'empleado')
-    if not detalles.exists():
-        return JsonResponse({"ok": False, "error": "Esta cita no tiene servicios registrados", "monto": "0.00", "servicios": []})
-    servicios = [
-        {
-            "nombre": d.servicio.nombre,
-            "precio_base": str(d.servicio.precio),
-            "precio_aplicado": str(d.precioaplicado),
-            "empleado": f"{d.empleado.nombre.strip()} {d.empleado.primerapel.strip()}",
-        }
-        for d in detalles
-    ]
-    total = sum(float(d.precioaplicado) for d in detalles)
-    return JsonResponse({
-        "ok": True,
-        "monto": str(round(total, 2)),
-        "tamano": cita.mascota.raza.tamano.nombre,
-        "servicios": servicios,
-    })
-
-
-# ── API PAGOS ─────────────────────────────────────────────────────────────────
-# FIX #1: Monto calculado automaticamente de detalle_cita
+# ═══════════════════════════════════════════════════════════════════════════════
+# API PAGOS
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @csrf_exempt
 def api_pagos(request):
@@ -492,19 +680,17 @@ def api_pagos(request):
         q = request.GET.get('q', '').strip()
         qs = Pago.objects.select_related('cita__mascota__cliente', 'tipo_pago').all().order_by('-fecha_pago')
         if q:
-            qs = qs.filter(Q(cita__mascota__cliente__nombre__icontains=q)|Q(cita__mascota__nombre__icontains=q))
-        data = []
-        for p in qs:
-            data.append({
-                "clave": p.clave,
-                "fecha_pago": p.fecha_pago.strftime('%Y-%m-%d %H:%M'),
-                "monto_total": str(p.monto_total),
-                "tipo_pago": p.tipo_pago.nombre,
-                "tipo_pago_id": p.tipo_pago.clave,
-                "cita_id": p.cita.clave,
-                "mascota_nombre": p.cita.mascota.nombre,
-                "cliente_nombre": f"{p.cita.mascota.cliente.nombre} {p.cita.mascota.cliente.primerapel}",
-            })
+            qs = qs.filter(Q(cita__mascota__cliente__nombre__icontains=q) | Q(cita__mascota__nombre__icontains=q))
+        data = [{
+            "clave": p.clave,
+            "fecha_pago": p.fecha_pago.strftime('%Y-%m-%d %H:%M'),
+            "monto_total": str(p.monto_total),
+            "tipo_pago": p.tipo_pago.nombre,
+            "tipo_pago_id": p.tipo_pago.clave,
+            "cita_id": p.cita.clave,
+            "mascota_nombre": p.cita.mascota.nombre,
+            "cliente_nombre": f"{p.cita.mascota.cliente.nombre} {p.cita.mascota.cliente.primerapel}",
+        } for p in qs]
         return JsonResponse({"ok": True, "data": data})
 
     elif request.method == "POST":
@@ -513,6 +699,7 @@ def api_pagos(request):
             cita = get_object_or_404(Cita, clave=body["cita_id"])
             if Pago.objects.filter(cita=cita).exists():
                 return JsonResponse({"ok": False, "error": "Esta cita ya tiene un pago registrado"})
+            # Calcular monto automáticamente si no se especifica
             monto = body.get("monto_total")
             if not monto:
                 detalles = DetalleCita.objects.filter(cita=cita)
@@ -528,47 +715,102 @@ def api_pagos(request):
             return JsonResponse({"ok": True, "clave": pago.clave})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+
     return JsonResponse({"ok": False})
 
 
-# ── API SERVICIOS ─────────────────────────────────────────────────────────────
+def api_pago_monto_cita(request, cita_id):
+    """Calcula el monto de una cita a partir de sus detalle_cita."""
+    cita = get_object_or_404(Cita, clave=cita_id)
+    detalles = DetalleCita.objects.filter(cita=cita).select_related('servicio', 'empleado')
+    if not detalles.exists():
+        return JsonResponse({"ok": False, "error": "Esta cita no tiene servicios registrados", "monto": "0.00", "servicios": []})
+    servicios = [{
+        "nombre": d.servicio.nombre,
+        "precio_base": str(d.servicio.precio),
+        "precio_aplicado": str(d.precioaplicado),
+        "empleado": f"{d.empleado.nombre} {d.empleado.primerapel}",
+    } for d in detalles]
+    total = sum(float(d.precioaplicado) for d in detalles)
+    return JsonResponse({
+        "ok": True,
+        "monto": str(round(total, 2)),
+        "tamano": cita.mascota.raza.tamano.nombre,
+        "servicios": servicios,
+    })
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# API SERVICIOS Y CATÁLOGOS
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def api_servicios(request):
-    data = [{"clave": s.clave, "nombre": s.nombre, "precio": str(s.precio), "descripcion": s.descripcion or ''} for s in Servicio.objects.all()]
+    data = [{
+        "clave": s.clave, "nombre": s.nombre,
+        "precio": str(s.precio), "descripcion": s.descripcion or ''
+    } for s in Servicio.objects.all()]
     return JsonResponse({"ok": True, "data": data})
 
-
-# ── API ESTILISTAS ────────────────────────────────────────────────────────────
 
 def api_estilistas(request):
-    estilistas = Empleado.objects.select_related('puesto__area').filter(puesto__area__nombre__icontains='estilista')
-    data = [{"clave": e.clave, "nombre": f"{e.nombre.strip()} {e.primerapel.strip()}", "puesto": e.puesto.nombre} for e in estilistas]
+    """Lista de empleados que son estilistas (filtrado por área)."""
+    qs = Empleado.objects.select_related('puesto__area').filter(
+        puesto__area__nombre__icontains='estilista'
+    )
+    data = [{
+        "clave": e.clave,
+        "nombre": f"{e.nombre} {e.primerapel}",
+        "puesto": e.puesto.nombre
+    } for e in qs]
     return JsonResponse({"ok": True, "data": data})
 
 
-# ── API CATALOGOS ─────────────────────────────────────────────────────────────
-
 def api_catalogos(request):
-    razas = [{"clave": r.clave, "nombre": r.nombre, "tamano": r.tamano.nombre, "tamano_id": r.tamano.clave} for r in Raza.objects.select_related('tamano').all()]
-    clientes_activos = [{"clave": c.clave, "nombre": f"{c.nombre} {c.primerapel} {c.segapel or ''}".strip()} for c in Cliente.objects.filter(estado__nombre__icontains='Activo')]
-    mascotas_activas = [
-        {"clave": m.clave, "nombre": m.nombre, "cliente": f"{m.cliente.nombre} {m.cliente.primerapel}", "tamano_id": m.raza.tamano.clave, "tamano_nombre": m.raza.tamano.nombre}
-        for m in Mascota.objects.select_related('cliente', 'raza__tamano').filter(estado_mascota__nombre__icontains='Activo')
-    ]
+    """
+    Devuelve todos los catálogos necesarios para poblar formularios en web y Flutter.
+    Incluye: razas, clientes activos, mascotas activas, estados, tipos de pago,
+             citas sin pago, estilistas.
+    """
+    razas = [{
+        "clave": r.clave, "nombre": r.nombre,
+        "tamano": r.tamano.nombre, "tamano_id": r.tamano.clave
+    } for r in Raza.objects.select_related('tamano').all()]
+
+    clientes_activos = [{
+        "clave": c.clave,
+        "nombre": f"{c.nombre} {c.primerapel} {c.segapel or ''}".strip()
+    } for c in Cliente.objects.filter(estado__nombre__icontains='Activo')]
+
+    mascotas_activas = [{
+        "clave": m.clave, "nombre": m.nombre,
+        "cliente": f"{m.cliente.nombre} {m.cliente.primerapel}",
+        "tamano_id": m.raza.tamano.clave, "tamano_nombre": m.raza.tamano.nombre
+    } for m in Mascota.objects.select_related('cliente', 'raza__tamano').filter(
+        estado_mascota__nombre__icontains='Activo'
+    )]
+
     estados_cliente = [{"clave": e.clave, "nombre": e.nombre} for e in EstadoCliente.objects.all()]
     estados_mascota = [{"clave": e.clave, "nombre": e.nombre} for e in EstadoMascota.objects.all()]
     estados_cita = [{"clave": e.clave, "nombre": e.nombre} for e in EstadoCita.objects.all()]
     tipos_pago = [{"clave": t.clave, "nombre": t.nombre} for t in TipoPago.objects.all()]
+
     pagadas = set(Pago.objects.values_list('cita_id', flat=True))
-    citas_sin_pago = [
-        {"clave": c.clave, "label": f"#{c.clave} - {c.mascota.nombre} ({c.mascota.cliente.nombre}) - {c.fecha}", "mascota_nombre": c.mascota.nombre, "tamano_nombre": c.mascota.raza.tamano.nombre}
-        for c in Cita.objects.select_related('mascota__cliente', 'mascota__raza__tamano').all()
-        if c.clave not in pagadas
-    ]
-    estilistas = [
-        {"clave": e.clave, "nombre": f"{e.nombre.strip()} {e.primerapel.strip()}", "puesto": e.puesto.nombre}
-        for e in Empleado.objects.select_related('puesto__area').filter(puesto__area__nombre__icontains='estilista')
-    ]
+    citas_sin_pago = [{
+        "clave": c.clave,
+        "label": f"#{c.clave} - {c.mascota.nombre} ({c.mascota.cliente.nombre}) - {c.fecha}",
+        "mascota_nombre": c.mascota.nombre,
+        "tamano_nombre": c.mascota.raza.tamano.nombre
+    } for c in Cita.objects.select_related('mascota__cliente', 'mascota__raza__tamano').all()
+      if c.clave not in pagadas]
+
+    estilistas = [{
+        "clave": e.clave,
+        "nombre": f"{e.nombre} {e.primerapel}",
+        "puesto": e.puesto.nombre
+    } for e in Empleado.objects.select_related('puesto__area').filter(
+        puesto__area__nombre__icontains='estilista'
+    )]
+
     return JsonResponse({
         "ok": True,
         "razas": razas,
@@ -583,33 +825,42 @@ def api_catalogos(request):
     })
 
 
-# ── API GERENCIA DASHBOARD ────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+# API GERENCIA — DASHBOARD KPIs
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def api_gerencia_dashboard(request):
-    total_clientes = Cliente.objects.count()
-    clientes_activos = Cliente.objects.filter(estado__nombre__icontains='Activo').count()
-    total_mascotas = Mascota.objects.count()
-    total_citas = Cita.objects.count()
-    citas_realizadas = Cita.objects.filter(estado_cita__nombre__icontains='Realizada').count()
-    citas_pendientes = Cita.objects.filter(estado_cita__nombre__icontains='Programada').count()
-    total_empleados = Empleado.objects.count()
+    hoy = timezone.now().date()
     ingresos = Pago.objects.aggregate(total=Sum('monto_total'))['total'] or 0
-    servicios_top = DetalleCita.objects.values('servicio__nombre').annotate(total=Count('servicio')).order_by('-total')[:5]
-    citas_por_estado = list(Cita.objects.values('estado_cita__nombre').annotate(total=Count('clave')))
+    servicios_top = list(
+        DetalleCita.objects.values('servicio__nombre')
+        .annotate(total=Count('servicio')).order_by('-total')[:5]
+    )
+    citas_por_estado = list(
+        Cita.objects.values('estado_cita__nombre').annotate(total=Count('clave'))
+    )
     return JsonResponse({
         'ok': True,
         'kpis': {
-            'total_clientes': total_clientes, 'clientes_activos': clientes_activos,
-            'total_mascotas': total_mascotas, 'total_citas': total_citas,
-            'citas_realizadas': citas_realizadas, 'citas_pendientes': citas_pendientes,
-            'total_empleados': total_empleados, 'ingresos_totales': str(ingresos),
+            'total_clientes': Cliente.objects.count(),
+            'clientes_activos': Cliente.objects.filter(estado__nombre__icontains='Activo').count(),
+            'total_mascotas': Mascota.objects.count(),
+            'total_citas': Cita.objects.count(),
+            'citas_hoy': Cita.objects.filter(fecha=hoy).count(),
+            'citas_realizadas': Cita.objects.filter(estado_cita__nombre__icontains='Realizada').count(),
+            'citas_pendientes': Cita.objects.filter(estado_cita__nombre__icontains='Pendiente').count(),
+            'citas_pendientes_app': Cita.objects.filter(creada_desde_app=True, estado_cita__nombre__icontains='Pendiente').count(),
+            'total_empleados': Empleado.objects.count(),
+            'ingresos_totales': str(ingresos),
         },
-        'servicios_top': list(servicios_top),
+        'servicios_top': servicios_top,
         'citas_por_estado': citas_por_estado,
     })
 
 
-# ── EMPLEADOS CRUD (Gerencia) ─────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+# API GERENCIA — EMPLEADOS CRUD
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @csrf_exempt
 def api_ger_empleados(request):
@@ -617,18 +868,19 @@ def api_ger_empleados(request):
         q = request.GET.get('q', '').strip()
         qs = Empleado.objects.select_related('puesto__area').all()
         if q:
-            qs = qs.filter(Q(nombre__icontains=q)|Q(primerapel__icontains=q)|Q(usuario__icontains=q))
+            qs = qs.filter(Q(nombre__icontains=q) | Q(primerapel__icontains=q) | Q(usuario__icontains=q))
         data = []
         for e in qs:
             tel = TelefonoEmpleado.objects.filter(empleado=e).first()
             data.append({
-                'clave': e.clave, 'nombre': e.nombre.strip(), 'primerApel': e.primerapel.strip(),
-                'segApel': (e.segapel or '').strip(), 'usuario': e.usuario,
+                'clave': e.clave, 'nombre': e.nombre, 'primerApel': e.primerapel,
+                'segApel': e.segapel or '', 'usuario': e.usuario,
                 'fechaContra': str(e.fechacontra), 'puesto_id': e.puesto.clave,
                 'puesto_nombre': e.puesto.nombre, 'area_nombre': e.puesto.area.nombre,
                 'telefono': tel.telefono if tel else '',
             })
         return JsonResponse({'ok': True, 'data': data})
+
     elif request.method == 'POST':
         try:
             body = json.loads(request.body)
@@ -644,26 +896,32 @@ def api_ger_empleados(request):
             return JsonResponse({'ok': True, 'clave': empleado.clave})
         except Exception as e:
             return JsonResponse({'ok': False, 'error': str(e)})
+
     return JsonResponse({'ok': False})
 
 
 @csrf_exempt
 def api_ger_empleado_detalle(request, pk):
     empleado = get_object_or_404(Empleado, clave=pk)
+
     if request.method == 'GET':
         tel = TelefonoEmpleado.objects.filter(empleado=empleado).first()
         return JsonResponse({'ok': True, 'data': {
-            'clave': empleado.clave, 'nombre': empleado.nombre.strip(),
-            'primerApel': empleado.primerapel.strip(), 'segApel': (empleado.segapel or '').strip(),
+            'clave': empleado.clave, 'nombre': empleado.nombre,
+            'primerApel': empleado.primerapel, 'segApel': empleado.segapel or '',
             'usuario': empleado.usuario, 'fechaContra': str(empleado.fechacontra),
             'puesto_id': empleado.puesto.clave, 'puesto_nombre': empleado.puesto.nombre,
+            'area_nombre': empleado.puesto.area.nombre,
             'telefono': tel.telefono if tel else '',
         }})
+
     elif request.method == 'PUT':
         try:
             body = json.loads(request.body)
-            empleado.nombre = body['nombre']; empleado.primerapel = body['primerApel']
-            empleado.segapel = body.get('segApel', ''); empleado.fechacontra = body['fechaContra']
+            empleado.nombre = body['nombre']
+            empleado.primerapel = body['primerApel']
+            empleado.segapel = body.get('segApel', '')
+            empleado.fechacontra = body['fechaContra']
             empleado.usuario = body['usuario']
             if body.get('claveAcceso'):
                 empleado.claveacceso = body['claveAcceso']
@@ -673,36 +931,50 @@ def api_ger_empleado_detalle(request, pk):
             if tel_val:
                 tel_obj = TelefonoEmpleado.objects.filter(empleado=empleado).first()
                 if tel_obj:
-                    tel_obj.telefono = tel_val; tel_obj.save()
+                    tel_obj.telefono = tel_val
+                    tel_obj.save()
                 else:
                     TelefonoEmpleado.objects.create(telefono=tel_val, empleado=empleado)
             return JsonResponse({'ok': True})
         except Exception as e:
             return JsonResponse({'ok': False, 'error': str(e)})
+
     elif request.method == 'DELETE':
         try:
             empleado.delete()
             return JsonResponse({'ok': True})
         except Exception as e:
             return JsonResponse({'ok': False, 'error': str(e)})
+
     return JsonResponse({'ok': False})
 
 
-# ── CATALOGOS GERENCIA ────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+# API GERENCIA — CATÁLOGOS Y REPORTES
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def api_ger_catalogos(request):
-    puestos = list(Puesto.objects.select_related('area').values('clave','nombre','descripcion','area__clave','area__nombre'))
-    areas = list(Area.objects.values('clave','nombre','descripcion'))
-    tipos_pago = list(TipoPago.objects.values('clave','nombre'))
-    estados_cita = list(EstadoCita.objects.values('clave','nombre'))
-    return JsonResponse({'ok': True, 'puestos': puestos, 'areas': areas, 'tipos_pago': tipos_pago, 'estados_cita': estados_cita})
+    puestos = list(Puesto.objects.select_related('area').values(
+        'clave', 'nombre', 'descripcion', 'area__clave', 'area__nombre'
+    ))
+    areas = list(Area.objects.values('clave', 'nombre', 'descripcion'))
+    tipos_pago = list(TipoPago.objects.values('clave', 'nombre'))
+    estados_cita = list(EstadoCita.objects.values('clave', 'nombre'))
+    return JsonResponse({'ok': True, 'puestos': puestos, 'areas': areas,
+                         'tipos_pago': tipos_pago, 'estados_cita': estados_cita})
 
-
-# ── REPORTES GERENCIA ─────────────────────────────────────────────────────────
 
 def api_ger_reporte_ingresos(request):
     pagos = Pago.objects.select_related('cita__mascota__cliente', 'tipo_pago').all().order_by('-fecha_pago')
-    data = [{'clave': p.clave, 'fecha': p.fecha_pago.strftime('%Y-%m-%d %H:%M'), 'monto': str(p.monto_total), 'tipo_pago': p.tipo_pago.nombre, 'cliente': f"{p.cita.mascota.cliente.nombre} {p.cita.mascota.cliente.primerapel}", 'mascota': p.cita.mascota.nombre, 'cita_id': p.cita.clave} for p in pagos]
+    data = [{
+        'clave': p.clave,
+        'fecha': p.fecha_pago.strftime('%Y-%m-%d %H:%M'),
+        'monto': str(p.monto_total),
+        'tipo_pago': p.tipo_pago.nombre,
+        'cliente': f"{p.cita.mascota.cliente.nombre} {p.cita.mascota.cliente.primerapel}",
+        'mascota': p.cita.mascota.nombre,
+        'cita_id': p.cita.clave,
+    } for p in pagos]
     total = Pago.objects.aggregate(t=Sum('monto_total'))['t'] or 0
     return JsonResponse({'ok': True, 'data': data, 'total': str(total)})
 
@@ -713,38 +985,27 @@ def api_ger_reporte_citas(request):
     for c in qs:
         detalles = DetalleCita.objects.filter(cita=c).select_related('servicio', 'empleado')
         servicios = ', '.join(d.servicio.nombre for d in detalles)
-        empleado_nombre = detalles.first().empleado.nombre if detalles.exists() else '—'
+        primer_emp = detalles.first()
+        empleado_nombre = f"{primer_emp.empleado.nombre} {primer_emp.empleado.primerapel}" if primer_emp else '—'
         total = sum(float(d.precioaplicado) for d in detalles)
-        data.append({'clave': c.clave, 'fecha': str(c.fecha), 'hora': str(c.hora)[:5], 'estado': c.estado_cita.nombre, 'mascota': c.mascota.nombre, 'cliente': f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}", 'servicios': servicios, 'empleado': empleado_nombre, 'total': str(round(total, 2))})
+        data.append({
+            'clave': c.clave, 'fecha': str(c.fecha), 'hora': str(c.hora)[:5],
+            'estado': c.estado_cita.nombre, 'mascota': c.mascota.nombre,
+            'cliente': f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}",
+            'servicios': servicios, 'empleado': empleado_nombre,
+            'total': str(round(total, 2)), 'desde_app': c.creada_desde_app,
+        })
     return JsonResponse({'ok': True, 'data': data})
 
 
 def api_ger_reporte_empleados(request):
     empleados = Empleado.objects.select_related('puesto__area').all()
-    data = [{'clave': e.clave, 'nombre': f"{e.nombre.strip()} {e.primerapel.strip()}", 'puesto': e.puesto.nombre, 'area': e.puesto.area.nombre, 'fechaContra': str(e.fechacontra), 'citas_atendidas': DetalleCita.objects.filter(empleado=e).count()} for e in empleados]
+    data = [{
+        'clave': e.clave,
+        'nombre': f"{e.nombre} {e.primerapel}",
+        'puesto': e.puesto.nombre,
+        'area': e.puesto.area.nombre,
+        'fechaContra': str(e.fechacontra),
+        'citas_atendidas': DetalleCita.objects.filter(empleado=e).count(),
+    } for e in empleados]
     return JsonResponse({'ok': True, 'data': data})
-
-
-# ── API LOGIN MOVIL ───────────────────────────────────────────────────────────
-
-@csrf_exempt
-def api_login(request):
-    if request.method == 'POST':
-        try:
-            data = json.loads(request.body)
-            username = data.get('username', '').strip()
-            password = data.get('password', '').strip()
-            todos = Empleado.objects.select_related('puesto__area').all()
-            encontrado = None
-            for emp in todos:
-                if emp.usuario.strip().lower() == username.lower():
-                    if emp.claveacceso.strip() == password:
-                        encontrado = emp; break
-            if not encontrado:
-                return JsonResponse({'ok': False, 'error': 'Usuario o contrasena incorrectos'}, status=401)
-            area_nombre = encontrado.puesto.area.nombre.lower()
-            rol = 'gerente' if 'gerente' in area_nombre else ('recepcionista' if 'recepcion' in area_nombre else 'estilista')
-            return JsonResponse({'ok': True, 'rol': rol, 'area': encontrado.puesto.area.nombre, 'puesto': encontrado.puesto.nombre, 'nombre': f"{encontrado.nombre.strip()} {encontrado.primerapel.strip()}", 'empleado_id': encontrado.clave}, status=200)
-        except Exception as e:
-            return JsonResponse({'ok': False, 'error': str(e)}, status=400)
-    return JsonResponse({'ok': False, 'error': 'Metodo no permitido'}, status=400)

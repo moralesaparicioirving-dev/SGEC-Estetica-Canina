@@ -489,6 +489,10 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
         </div>
       </div>
 
+      <div id="badge-citas-app" style="display:none;background:linear-gradient(90deg,#fff3cd,#ffeaa0);color:#856404;padding:14px 20px;border-radius:10px;font-weight:700;margin-bottom:18px;font-size:14px;border-left:5px solid #f6c23e;">
+        ⚠️ &nbsp;Hay citas pendientes de la App Móvil que requieren aprobación. Ve al panel del Administrador/Recepcionista para gestionarlas.
+      </div>
+
       <div class="sec-grid">
         <div class="card">
           <div class="card-header"><div class="card-title">✂️ Servicios más solicitados</div></div>
@@ -785,6 +789,10 @@ async function loadDashboard() {
     document.getElementById('kpi-citas').textContent=k.total_citas;
     document.getElementById('kpi-empleados').textContent=k.total_empleados;
     document.getElementById('kpi-ingresos').textContent=fmtMoney(k.ingresos_totales);
+    if(k.citas_pendientes_app>0){
+      const badge=document.getElementById('badge-citas-app');
+      if(badge){badge.textContent='📱 '+k.citas_pendientes_app+' citas pendientes de la app';badge.style.display='block';}
+    }
     const mx=Math.max(...d.servicios_top.map(s=>s.total),1);
     document.getElementById('chartServicios').innerHTML=d.servicios_top.length
       ?d.servicios_top.map(s=>`<div class="bar-row"><div class="bar-label" title="${s.servicio__nombre}">${s.servicio__nombre}</div><div class="bar-track"><div class="bar-fill" style="width:${(s.total/mx*100).toFixed(0)}%"></div></div><div class="bar-val">${s.total}</div></div>`).join('')
