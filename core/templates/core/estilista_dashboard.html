@@ -1,85 +1,882 @@
-{% extends "core/base_dashboard.html" %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estética Canina — Estilista</title>
+    <style>
+        :root {
+            --primary:      #e8771a;
+            --primary-dark: #c45e08;
+            --primary-light:#fdf0e6;
+            --success:      #1cc88a;
+            --info:         #36b9cc;
+            --warning:      #f6c23e;
+            --danger:       #e74a3b;
+            --sidebar-w:    260px;
+        }
+        *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Segoe UI',Roboto,sans-serif; background:#fdf5ed; color:#3d2b0f; }
 
-{% block content %}
-<div class="page-header">
-    <h1 style="color: #5a5c69; font-size: 1.5rem;">Mis Servicios Asignados</h1>
-    <div style="font-size: 0.9rem; background: white; padding: 10px; border-radius: 8px; border-left: 4px solid #4e73df;">
-        Hoy: <strong>{% now "d F Y" %}</strong>
+        .sidebar { width:var(--sidebar-w); background:linear-gradient(180deg,var(--primary) 0%,var(--primary-dark) 100%); color:#fff; position:fixed; height:100vh; top:0; left:0; display:flex; flex-direction:column; transition:left .3s; z-index:1000; overflow-y:auto; }
+        .sidebar-logo { padding:22px 20px 18px; border-bottom:1px solid rgba(255,255,255,.15); display:flex; align-items:center; gap:12px; }
+        .logo-icon { width:40px;height:40px;background:rgba(255,255,255,.2);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.4rem; }
+        .logo-text { font-weight:700;font-size:1rem;line-height:1.2; }
+        .logo-sub  { font-size:.7rem;opacity:.7; }
+        .nav-section { padding:14px 0 0; }
+        .nav-label { padding:0 20px 8px;font-size:.65rem;text-transform:uppercase;letter-spacing:1.5px;opacity:.55; }
+        .nav-item { display:flex;align-items:center;gap:12px;padding:11px 20px;color:rgba(255,255,255,.85);text-decoration:none;font-size:.875rem;border-left:3px solid transparent;transition:.2s;cursor:pointer;border:none;background:none;width:100%; }
+        .nav-item:hover,.nav-item.active { background:rgba(255,255,255,.12);color:#fff;border-left-color:#fff; }
+        .nav-badge { margin-left:auto;background:rgba(255,255,255,.25);color:#fff;font-size:.65rem;padding:2px 7px;border-radius:20px;font-weight:700; }
+        .sidebar-footer { margin-top:auto;padding:16px 20px;border-top:1px solid rgba(255,255,255,.15); }
+        .estilista-info { display:flex;align-items:center;gap:10px;margin-bottom:12px; }
+        .avatar { width:36px;height:36px;background:rgba(255,255,255,.25);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0; }
+        .avatar-lg { width:44px;height:44px;background:var(--primary);color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.95rem;flex-shrink:0; }
+        .est-name { font-weight:600;font-size:.85rem; }
+        .est-role { font-size:.7rem;opacity:.65; }
+        .btn-logout { display:flex;align-items:center;gap:8px;padding:9px 14px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.85);border:none;border-radius:8px;cursor:pointer;font-size:.8rem;text-decoration:none;width:100%;transition:.2s; }
+        .btn-logout:hover { background:rgba(255,255,255,.22);color:#fff; }
+
+        .main-content { margin-left:var(--sidebar-w);min-height:100vh;display:flex;flex-direction:column; }
+        .topbar { background:#fff;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;box-shadow:0 2px 8px rgba(232,119,26,.1);position:sticky;top:0;z-index:900; }
+        .topbar-left { display:flex;align-items:center;gap:14px; }
+        .menu-toggle { display:none;background:var(--primary);color:#fff;border:none;padding:8px 12px;border-radius:7px;cursor:pointer;font-size:1.1rem; }
+        .topbar-title { font-weight:700;color:var(--primary);font-size:1rem; }
+        .topbar-date  { font-size:.8rem;color:#888; }
+        .topbar-right { display:flex;align-items:center;gap:14px; }
+        .status-indicator { display:flex;align-items:center;gap:6px;background:var(--primary-light);padding:6px 12px;border-radius:20px;font-size:.78rem;font-weight:600;color:var(--primary-dark); }
+        .dot { width:8px;height:8px;border-radius:50%;display:inline-block; }
+        .dot-active { background:var(--success);animation:pulse 2s infinite; }
+        .dot-inactive { background:#ccc; }
+        @keyframes pulse { 0%,100%{opacity:1;}50%{opacity:.4;} }
+
+        .content-area { padding:22px;flex:1; }
+
+        .jornada-bar { background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:14px 20px;margin-bottom:22px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border:2px solid var(--primary-light); }
+        .jornada-status { display:flex;align-items:center;gap:10px; }
+        .jornada-label { font-weight:700;color:var(--primary-dark);font-size:.9rem; }
+        .jornada-time  { font-size:.78rem;color:#888; }
+        .jornada-btns  { display:flex;gap:8px; }
+
+        .stats-row { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:22px; }
+        .stat-card { background:#fff;border-radius:12px;padding:18px 20px;box-shadow:0 2px 10px rgba(0,0,0,.06);display:flex;align-items:center;gap:14px;border-left:4px solid var(--primary); }
+        .stat-card.success { border-left-color:var(--success); }
+        .stat-card.info    { border-left-color:var(--info); }
+        .stat-card.warning { border-left-color:var(--warning); }
+        .stat-icon { width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;background:var(--primary-light);flex-shrink:0; }
+        .stat-card.success .stat-icon { background:#e8faf4; }
+        .stat-card.info    .stat-icon { background:#e8f7fa; }
+        .stat-card.warning .stat-icon { background:#fef9e7; }
+        .stat-num { font-size:1.8rem;font-weight:800;line-height:1;color:var(--primary-dark); }
+        .stat-card.success .stat-num { color:#0a7a50; }
+        .stat-card.info    .stat-num { color:#1a7a88; }
+        .stat-card.warning .stat-num { color:#8a6a00; }
+        .stat-label { font-size:.75rem;color:#888;margin-top:4px; }
+
+        .card-table { background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.07);overflow:hidden; }
+        .card-header { background:linear-gradient(90deg,var(--primary-light),#fff);padding:16px 22px;border-bottom:2px solid #fde8cf;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px; }
+        .card-header-title { font-weight:700;color:var(--primary-dark);font-size:1rem;display:flex;align-items:center;gap:8px; }
+        .card-filters { display:flex;gap:10px;align-items:center;flex-wrap:wrap; }
+        .filter-input,.filter-select { border:1.5px solid #fde8cf;border-radius:8px;padding:7px 12px;font-size:.82rem;color:#3d2b0f;background:#fff;outline:none;transition:border-color .2s; }
+        .filter-input:focus,.filter-select:focus { border-color:var(--primary); }
+        .table-responsive { overflow-x:auto; }
+        table { width:100%;border-collapse:collapse;min-width:640px; }
+        thead th { text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.8px;color:#888;padding:12px 14px;border-bottom:2px solid #f5ebe0;white-space:nowrap; }
+        tbody td { padding:14px 14px;border-bottom:1px solid #fdf1e6;font-size:.875rem;vertical-align:middle; }
+        tbody tr:hover { background:#fffaf5; }
+        tbody tr:last-child td { border-bottom:none; }
+
+        .badge { display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;font-size:.72rem;font-weight:700;white-space:nowrap; }
+        .badge-programada { background:#e8f4fd;color:#1a6fa8; }
+        .badge-proceso    { background:#fff3cd;color:#856404; }
+        .badge-finalizada { background:#d4edda;color:#155724; }
+        .badge-cancelada  { background:#f8d7da;color:#721c24; }
+
+        .btn { padding:8px 16px;border:none;border-radius:8px;cursor:pointer;font-size:.8rem;font-weight:600;transition:.2s;display:inline-flex;align-items:center;gap:6px;text-decoration:none; }
+        .btn:hover { opacity:.88;transform:translateY(-1px); }
+        .btn-primary { background:var(--primary);color:#fff; }
+        .btn-process  { background:#fff3cd;color:#856404;border:1.5px solid #f6c23e; }
+        .btn-finish   { background:#d4edda;color:#155724;border:1.5px solid #1cc88a; }
+        .btn-cancel   { background:#f8d7da;color:#721c24;border:1.5px solid #e74a3b; }
+        .btn-info-sm  { background:var(--primary-light);color:var(--primary-dark);border:1.5px solid #fde8cf;font-size:.76rem;padding:6px 11px; }
+        .btn-obs      { background:#edf7ff;color:#1a6fa8;border:1.5px solid #b8dff7;font-size:.76rem;padding:6px 11px; }
+        .actions-group { display:flex;gap:6px;flex-wrap:wrap;align-items:center; }
+        .estado-btns   { display:flex;gap:6px;flex-wrap:wrap;align-items:center; }
+
+        .chip { background:var(--primary-light);color:var(--primary-dark);border-radius:20px;padding:4px 12px;font-size:.75rem;font-weight:600;display:inline-block; }
+
+        .empty-state { text-align:center;padding:60px 20px;color:#bbb; }
+        .empty-icon  { font-size:3rem;margin-bottom:12px;opacity:.4; }
+
+        .modal-overlay { display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;align-items:center;justify-content:center;padding:16px; }
+        .modal-overlay.open { display:flex; }
+        .modal-box { background:#fff;border-radius:14px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;animation:modalIn .22s ease; }
+        @keyframes modalIn { from{transform:scale(.92);opacity:0;} to{transform:scale(1);opacity:1;} }
+        .modal-header { padding:18px 22px;border-bottom:2px solid #fde8cf;display:flex;align-items:center;justify-content:space-between; }
+        .modal-header h3 { font-size:1rem;font-weight:700;color:var(--primary-dark); }
+        .modal-close { background:none;border:none;font-size:1.3rem;cursor:pointer;color:#aaa;line-height:1; }
+        .modal-close:hover { color:var(--danger); }
+        .modal-body   { padding:20px 22px; }
+        .modal-footer { padding:14px 22px;border-top:1px solid #fde8cf;display:flex;gap:10px;justify-content:flex-end; }
+        .info-grid { display:grid;grid-template-columns:1fr 1fr;gap:14px; }
+        .info-item label { display:block;font-size:.7rem;color:#888;text-transform:uppercase;letter-spacing:.7px;margin-bottom:4px; }
+        .info-item .val  { font-size:.9rem;font-weight:600;color:#3d2b0f; }
+        .obs-textarea { width:100%;border:1.5px solid #fde8cf;border-radius:8px;padding:10px 12px;font-size:.875rem;font-family:inherit;resize:vertical;min-height:100px;outline:none;transition:border-color .2s; }
+        .obs-textarea:focus { border-color:var(--primary); }
+        .section-title-modal { font-size:.72rem;text-transform:uppercase;letter-spacing:.8px;color:var(--primary);font-weight:700;margin:16px 0 8px; }
+        .historia-item { background:#fffaf5;border-left:3px solid var(--primary);padding:10px 14px;border-radius:0 8px 8px 0;margin-bottom:8px;font-size:.83rem; }
+        .hist-date { font-size:.7rem;color:#aaa;margin-bottom:4px; }
+
+        #toast-container { position:fixed;bottom:22px;right:22px;z-index:9999;display:flex;flex-direction:column;gap:8px; }
+        .toast { background:#2d2d2d;color:#fff;padding:12px 18px;border-radius:10px;font-size:.84rem;box-shadow:0 4px 16px rgba(0,0,0,.2);animation:toastIn .25s ease;max-width:320px; }
+        .toast.success-toast { background:#155724;border-left:4px solid var(--success); }
+        .toast.error-toast   { background:#721c24;border-left:4px solid var(--danger); }
+        @keyframes toastIn { from{transform:translateX(80px);opacity:0;} to{transform:translateX(0);opacity:1;} }
+
+        @media(max-width:768px){
+            .sidebar{left:-260px;}
+            .sidebar.open{left:0;}
+            .main-content{margin-left:0;}
+            .menu-toggle{display:flex;align-items:center;justify-content:center;}
+            .topbar-date{display:none;}
+            .info-grid{grid-template-columns:1fr;}
+            .content-area{padding:14px;}
+            .stats-row{grid-template-columns:1fr 1fr;}
+        }
+        @media(max-width:400px){ .stats-row{grid-template-columns:1fr;} }
+    </style>
+</head>
+<body>
+
+<aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+        <div class="logo-icon">🐾</div>
+        <div>
+            <div class="logo-text">Estética Canina</div>
+            <div class="logo-sub">Panel Estilista</div>
+        </div>
+    </div>
+    <nav class="nav-section">
+        <div class="nav-label">Mi Agenda</div>
+        <button class="nav-item active" id="nav-agenda" onclick="showSection('agenda', this)">
+            📅 <span>Citas de Hoy</span>
+            <span class="nav-badge" id="badge-pendientes">{{ stats.pendientes }}</span>
+        </button>
+        <button class="nav-item" id="nav-historial" onclick="showSection('historial', this)">
+            🔍 <span>Filtrar Citas</span>
+        </button>
+        <div class="nav-label" style="margin-top:8px;">Herramientas</div>
+        <button class="nav-item" id="nav-mascotas" onclick="showSection('mascotas', this)">
+            🐶 <span>Mascotas</span>
+        </button>
+    </nav>
+    <div class="sidebar-footer">
+        <div class="estilista-info">
+            <div class="avatar">{{ empleado.iniciales }}</div>
+            <div>
+                <div class="est-name">{{ empleado.nombre }}</div>
+                <div class="est-role">Estilista</div>
+            </div>
+        </div>
+        <a href="{% url 'logout' %}" class="btn-logout">🚪 Cerrar sesión</a>
+    </div>
+</aside>
+
+<div id="sidebar-overlay" onclick="closeSidebar()"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:999;"></div>
+
+<main class="main-content">
+    <header class="topbar">
+        <div class="topbar-left">
+            <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+            <div>
+                <div class="topbar-title">🐾 Panel Estilista</div>
+                <div class="topbar-date">{% now "l, d F Y" %}</div>
+            </div>
+        </div>
+        <div class="topbar-right">
+            <div class="status-indicator">
+                <span class="dot dot-inactive" id="jornada-dot"></span>
+                <span id="jornada-text">Sin iniciar</span>
+            </div>
+            <div class="avatar-lg">{{ empleado.iniciales }}</div>
+        </div>
+    </header>
+
+    <div class="content-area">
+
+        <!-- JORNADA -->
+        <div class="jornada-bar">
+            <div class="jornada-status">
+                <span style="font-size:1.4rem;">⏱️</span>
+                <div>
+                    <div class="jornada-label" id="jornada-label-txt">Jornada no iniciada</div>
+                    <div class="jornada-time"  id="jornada-time-txt">Registra el inicio de tu turno</div>
+                </div>
+            </div>
+            <div class="jornada-btns">
+                <button class="btn btn-primary" id="btn-iniciar-jornada" onclick="iniciarJornada()">▶ Iniciar Jornada</button>
+                <button class="btn btn-cancel"  id="btn-fin-jornada"     style="display:none;" onclick="finalizarJornada()">⏹ Finalizar</button>
+            </div>
+        </div>
+
+        <!-- SECCIÓN AGENDA -->
+        <div id="section-agenda">
+            <div class="stats-row">
+                <div class="stat-card">
+                    <div class="stat-icon">📋</div>
+                    <div><div class="stat-num">{{ stats.pendientes }}</div><div class="stat-label">Pendientes</div></div>
+                </div>
+                <div class="stat-card warning">
+                    <div class="stat-icon">⚙️</div>
+                    <div><div class="stat-num">{{ stats.en_proceso }}</div><div class="stat-label">En Proceso</div></div>
+                </div>
+                <div class="stat-card success">
+                    <div class="stat-icon">✅</div>
+                    <div><div class="stat-num">{{ stats.terminadas }}</div><div class="stat-label">Finalizadas</div></div>
+                </div>
+                <div class="stat-card info">
+                    <div class="stat-icon">🐶</div>
+                    <div><div class="stat-num">{{ citas|length }}</div><div class="stat-label">Total Hoy</div></div>
+                </div>
+            </div>
+
+            <div class="card-table">
+                <div class="card-header">
+                    <div class="card-header-title">📅 Mis Citas — {{ empleado.nombre }}</div>
+                    <div class="card-filters">
+                        <select class="filter-select" id="filtro-estado" onchange="filtrarCitas()">
+                            <option value="">Todos los estados</option>
+                            <option value="pendiente">Pendiente</option>
+                            <option value="confirmada">Confirmada</option>
+                            <option value="proceso">En Proceso</option>
+                            <option value="complet">Completada</option>
+                            <option value="cancelada">Cancelada</option>
+                        </select>
+                        <input type="text" class="filter-input" id="filtro-busqueda"
+                               placeholder="🔍 Buscar mascota…" oninput="filtrarCitas()">
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Hora</th><th>Mascota</th><th>Raza</th><th>Dueño</th>
+                                <th>Servicio</th><th>Estado</th><th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="citas-tbody">
+                        {% for cita in citas %}
+                            <tr class="cita-row"
+                                data-cita-id="{{ cita.clave }}"
+                                data-estado="{{ cita.nombre_estado|lower }}"
+                                data-mascota="{{ cita.mascota.nombre|lower }}"
+                                data-mascota-id="{{ cita.mascota.clave }}"
+                                data-cliente="{{ cita.mascota.cliente.nombre|lower }} {{ cita.mascota.cliente.primerapel|lower }}">
+                                <td><strong style="color:var(--primary-dark);">{{ cita.hora|time:"H:i" }}</strong></td>
+                                <td><div style="font-weight:700;color:var(--primary);">{{ cita.mascota.nombre }}</div></td>
+                                <td style="color:#666;">{{ cita.raza_nombre }}</td>
+                                <td style="color:#666;font-size:.82rem;">{{ cita.mascota.cliente.nombre }} {{ cita.mascota.cliente.primerapel }}</td>
+                                <td><span class="chip">{{ cita.servicio_nombre }}</span></td>
+                                <td>
+                                    {% if 'pendiente' in cita.nombre_estado|lower or 'confirmada' in cita.nombre_estado|lower %}
+                                        <span class="badge badge-programada">{{ cita.nombre_estado }}</span>
+                                    {% elif 'proceso' in cita.nombre_estado|lower %}
+                                        <span class="badge badge-proceso">{{ cita.nombre_estado }}</span>
+                                    {% elif 'complet' in cita.nombre_estado|lower %}
+                                        <span class="badge badge-finalizada">{{ cita.nombre_estado }}</span>
+                                    {% else %}
+                                        <span class="badge badge-cancelada">{{ cita.nombre_estado }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="actions-group">
+                                        <button class="btn btn-info-sm" onclick="verMascota({{ cita.mascota.clave }})">🐶 Mascota</button>
+                                        <button class="btn btn-obs"     onclick="abrirObs({{ cita.clave }})">📝 Obs.</button>
+                                        <div class="estado-btns" id="estado-btns-{{ cita.clave }}">
+                                            {% if 'pendiente' in cita.nombre_estado|lower or 'confirmada' in cita.nombre_estado|lower %}
+                                                <button class="btn btn-process" onclick="cambiarEstado({{ cita.clave }}, 3, this)">▶ Iniciar</button>
+                                                <button class="btn btn-cancel"  onclick="cambiarEstado({{ cita.clave }}, 5, this)">✗ Cancelar</button>
+                                            {% elif 'proceso' in cita.nombre_estado|lower %}
+                                                <button class="btn btn-finish"  onclick="cambiarEstado({{ cita.clave }}, 4, this)">✅ Completar</button>
+                                                <button class="btn btn-cancel"  onclick="cambiarEstado({{ cita.clave }}, 5, this)">✗ Cancelar</button>
+                                            {% elif 'complet' in cita.nombre_estado|lower %}
+                                                <span style="font-size:.78rem;color:#155724;font-weight:700;">✔ Completada</span>
+                                            {% elif 'cancelada' in cita.nombre_estado|lower %}
+                                                <span style="font-size:.78rem;color:#721c24;font-weight:700;">✗ Cancelada</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="7">
+                                <div class="empty-state">
+                                    <div class="empty-icon">🐾</div>
+                                    <p>No tienes citas asignadas para hoy.</p>
+                                </div>
+                            </td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN FILTRAR CITAS -->
+        <div id="section-historial" style="display:none;">
+            <div class="card-table">
+                <div class="card-header">
+                    <div class="card-header-title">🔍 Filtrar Citas por Fecha o Estado</div>
+                    <div class="card-filters">
+                        <input type="date" class="filter-input" id="filtro-fecha-hist">
+                        <select class="filter-select" id="filtro-estado-hist">
+                            <option value="">Todos los estados</option>
+                            <option value="1">Pendiente</option>
+                            <option value="2">Confirmada</option>
+                            <option value="3">En Proceso</option>
+                            <option value="4">Completada</option>
+                            <option value="5">Cancelada</option>
+                        </select>
+                        <button class="btn btn-primary" onclick="buscarCitas()">🔍 Buscar</button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Servicio</th><th>Estado</th><th>Acciones</th></tr>
+                        </thead>
+                        <tbody id="hist-tbody">
+                            <tr><td colspan="6">
+                                <div class="empty-state">
+                                    <div class="empty-icon">📅</div>
+                                    <p>Selecciona una fecha y/o estado para buscar.</p>
+                                </div>
+                            </td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN MASCOTAS -->
+        <div id="section-mascotas" style="display:none;">
+            <div class="card-table">
+                <div class="card-header">
+                    <div class="card-header-title">🐶 Mascotas</div>
+                    <div class="card-filters">
+                        <input type="text" class="filter-input" id="buscar-mascota-inp"
+                               placeholder="🔍 Buscar mascota o dueño…" oninput="buscarMascotas()">
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr><th>Mascota</th><th>Raza</th><th>Tamaño</th><th>Dueño</th><th>Peso</th><th>Estado</th><th>Acciones</th></tr>
+                        </thead>
+                        <tbody id="mascotas-tbody">
+                            <tr><td colspan="7">
+                                <div class="empty-state">
+                                    <div class="empty-icon">🐕</div>
+                                    <p>Cargando mascotas…</p>
+                                </div>
+                            </td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</main>
+
+<!-- MODAL MASCOTA -->
+<div class="modal-overlay" id="modal-mascota">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>🐶 Datos de la Mascota</h3>
+            <button class="modal-close" onclick="closeModal('modal-mascota')">✕</button>
+        </div>
+        <div class="modal-body">
+            <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
+                <div style="width:52px;height:52px;background:var(--primary-light);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.6rem;">🐾</div>
+                <div>
+                    <div style="font-size:1.2rem;font-weight:800;color:var(--primary-dark);" id="m-nombre">—</div>
+                    <div style="font-size:.8rem;color:#888;" id="m-raza-sub">—</div>
+                </div>
+            </div>
+            <div class="info-grid">
+                <div class="info-item"><label>Dueño</label><div class="val" id="m-dueno">—</div></div>
+                <div class="info-item"><label>Tamaño</label><div class="val" id="m-tamano">—</div></div>
+                <div class="info-item"><label>Peso</label><div class="val" id="m-peso">—</div></div>
+                <div class="info-item"><label>Nacimiento</label><div class="val" id="m-nac">—</div></div>
+                <div class="info-item"><label>Estado</label><div class="val" id="m-estado">—</div></div>
+                <div class="info-item"><label>Raza</label><div class="val" id="m-raza-val">—</div></div>
+            </div>
+            <div class="section-title-modal">📝 Observaciones de la Mascota</div>
+            <div id="m-obs-gen" style="font-size:.875rem;color:#555;background:#fffaf5;padding:10px;border-radius:8px;border-left:3px solid var(--primary);">—</div>
+            <div class="section-title-modal">📜 Historial de Servicios</div>
+            <div id="m-historial-lista"><div style="color:#bbb;font-size:.85rem;">Cargando historial…</div></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-primary" onclick="closeModal('modal-mascota')">Cerrar</button>
+        </div>
     </div>
 </div>
 
-<div class="card-table">
-    <div class="card-header">
-    Lista de Trabajo de {{ request.session.empleado_nombre }}
-</div>
-    <div class="table-responsive">
-        <table>
-            <thead>
-                <tr>
-                    <th>Hora</th>
-                    <th>Mascota</th>
-                    <th>Raza</th>
-                    <th>Servicio</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for cita in citas %}
-                <tr>
-                    <td><strong>{{ cita.hora|time:"H:i" }}</strong></td>
-                    <td><span style="color: #4e73df; font-weight: bold;">{{ cita.mascota.nombre }}</span></td>
-                    <td>{{ cita.raza_nombre }}</td>
-                    <td>{{ cita.servicio_nombre }}</td>
-                    <td>
-                        <span class="badge 
-                            {% if 'Pendiente' in cita.nombre_estado %}bg-pending
-                            {% elif 'Proceso' in cita.nombre_estado %}bg-process
-                            {% else %}bg-done{% endif %}">
-                            {{ cita.nombre_estado }}
-                        </span>
-                    </td>
-                    <td>
-                        <div style="display: flex; gap: 8px;">
-                            <button class="btn-sm btn-start" onclick="actualizarCita({{ cita.clave }}, 2)">▶️ Iniciar</button>
-                            <button class="btn-sm btn-finish" onclick="actualizarCita({{ cita.clave }}, 3)">✅ Listo</button>
-                        </div>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="6" style="text-align:center; padding:50px; color:#858796;">
-                        <img src="https://cdn-icons-png.flaticon.com/512/6134/6134065.png" width="50" style="opacity: 0.3;"><br><br>
-                        No tienes citas programadas para hoy.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<!-- MODAL OBSERVACIONES -->
+<div class="modal-overlay" id="modal-obs">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>📝 Registrar Observaciones del Servicio</h3>
+            <button class="modal-close" onclick="closeModal('modal-obs')">✕</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="obs-cita-id">
+            <label style="font-size:.8rem;font-weight:700;color:var(--primary-dark);display:block;margin-bottom:6px;">Observaciones del servicio</label>
+            <textarea class="obs-textarea" id="obs-text" placeholder="Describe el servicio realizado…"></textarea>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;">
+                <div>
+                    <label style="font-size:.78rem;font-weight:700;color:#555;display:block;margin-bottom:6px;">Condición del Pelo</label>
+                    <input type="text" class="filter-input" id="obs-pelo" placeholder="ej. Enredado, suave…" style="width:100%;">
+                </div>
+                <div>
+                    <label style="font-size:.78rem;font-weight:700;color:#555;display:block;margin-bottom:6px;">Condición de la Piel</label>
+                    <input type="text" class="filter-input" id="obs-piel" placeholder="ej. Seca, sin lesiones…" style="width:100%;">
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" style="background:#f1f1f1;color:#555;" onclick="closeModal('modal-obs')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarObservaciones()">💾 Guardar</button>
+        </div>
     </div>
 </div>
+
+<div id="toast-container"></div>
 
 <script>
-function actualizarCita(citaId, nuevoEstadoId) {
-    // La URL debe coincidir exactamente con tu urls.py
-    fetch(`/api/actualizar_estado_cita/${citaId}/`, { 
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': '{{ csrf_token }}'
-        },
-        body: JSON.stringify({ estado_id: nuevoEstadoId })
+var EMPLEADO_ID = {{ request.session.empleado_id|default:0 }};
+var CSRF_TOKEN  = "{{ csrf_token }}";
+var HOY         = "{{ hoy }}";
+
+/* ── SIDEBAR ── */
+function toggleSidebar() {
+    var s = document.getElementById("sidebar");
+    var o = document.getElementById("sidebar-overlay");
+    s.classList.toggle("open");
+    o.style.display = s.classList.contains("open") ? "block" : "none";
+}
+function closeSidebar() {
+    document.getElementById("sidebar").classList.remove("open");
+    document.getElementById("sidebar-overlay").style.display = "none";
+}
+
+/* ── SECCIONES ── */
+function showSection(name, btn) {
+    var sections = ["agenda", "historial", "mascotas"];
+    for (var i = 0; i < sections.length; i++) {
+        document.getElementById("section-" + sections[i]).style.display =
+            sections[i] === name ? "block" : "none";
+    }
+    var navItems = document.querySelectorAll(".nav-item");
+    for (var j = 0; j < navItems.length; j++) {
+        navItems[j].classList.remove("active");
+    }
+    if (btn) btn.classList.add("active");
+    closeSidebar();
+    if (name === "mascotas") cargarMascotas();
+}
+
+/* ── FILTRAR CITAS DE HOY ── */
+function filtrarCitas() {
+    var estado = document.getElementById("filtro-estado").value.toLowerCase();
+    var busq   = document.getElementById("filtro-busqueda").value.toLowerCase();
+    var rows   = document.querySelectorAll(".cita-row");
+    for (var i = 0; i < rows.length; i++) {
+        var row    = rows[i];
+        var eMatch = !estado || row.getAttribute("data-estado").includes(estado);
+        var bMatch = !busq   || row.getAttribute("data-mascota").includes(busq)
+                             || row.getAttribute("data-cliente").includes(busq);
+        row.style.display = (eMatch && bMatch) ? "" : "none";
+    }
+}
+
+/* ── CAMBIAR ESTADO ── */
+function cambiarEstado(citaId, nuevoEstadoId, btn) {
+    var labels = {2: "Confirmada", 3: "En proceso", 4: "Completada", 5: "Cancelada"};
+    if (!confirm("Cambiar estado a: " + labels[nuevoEstadoId] + "?")) return;
+
+    // Deshabilitar botón mientras espera
+    if (btn) { btn.disabled = true; btn.style.opacity = "0.6"; }
+
+    fetch("/api/citas/" + citaId + "/estado/", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN},
+        body: JSON.stringify({estado_id: nuevoEstadoId})
     })
-    .then(response => response.json())
-    .then(data => {
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
         if (data.ok) {
-            // Animación opcional antes de recargar
-            location.reload();
+            showToast("Estado: " + labels[nuevoEstadoId], "success");
+            // Actualizar badge de estado en la fila
+            var row = document.querySelector("[data-cita-id='" + citaId + "']");
+            if (row) {
+                // Actualizar data-estado
+                row.setAttribute("data-estado", labels[nuevoEstadoId].toLowerCase());
+                // Actualizar badge
+                var badgeCell = row.cells[5];
+                var badgeCls  = "badge-cancelada";
+                if (nuevoEstadoId === 2 || nuevoEstadoId === 1) badgeCls = "badge-programada";
+                else if (nuevoEstadoId === 3) badgeCls = "badge-proceso";
+                else if (nuevoEstadoId === 4) badgeCls = "badge-finalizada";
+                badgeCell.innerHTML = "<span class='badge " + badgeCls + "'>" + labels[nuevoEstadoId] + "</span>";
+                // Actualizar botones de acción
+                var estadoBtns = document.getElementById("estado-btns-" + citaId);
+                if (estadoBtns) {
+                    if (nuevoEstadoId === 3) {
+                        // En proceso -> mostrar Completar y Cancelar
+                        estadoBtns.innerHTML =
+                            "<button class='btn btn-finish' onclick='cambiarEstado(" + citaId + ", 4, this)'>✅ Completar</button>" +
+                            "<button class='btn btn-cancel' onclick='cambiarEstado(" + citaId + ", 5, this)'>✗ Cancelar</button>";
+                    } else if (nuevoEstadoId === 4) {
+                        estadoBtns.innerHTML = "<span style='font-size:.78rem;color:#155724;font-weight:700;'>✔ Completada</span>";
+                    } else if (nuevoEstadoId === 5) {
+                        estadoBtns.innerHTML = "<span style='font-size:.78rem;color:#721c24;font-weight:700;'>✗ Cancelada</span>";
+                    }
+                }
+                // Actualizar contador stats
+                actualizarStats();
+            }
         } else {
-            alert("Error: " + data.error);
+            showToast("Error: " + data.error, "error");
+            if (btn) { btn.disabled = false; btn.style.opacity = "1"; }
         }
     })
-    .catch(error => console.error('Error:', error));
+    .catch(function() {
+        showToast("Error de conexion", "error");
+        if (btn) { btn.disabled = false; btn.style.opacity = "1"; }
+    });
 }
+
+function actualizarStats() {
+    var rows = document.querySelectorAll(".cita-row");
+    var pendientes = 0, proceso = 0, completadas = 0;
+    for (var i = 0; i < rows.length; i++) {
+        var est = rows[i].getAttribute("data-estado");
+        if (est.indexOf("pendiente") >= 0 || est.indexOf("confirmada") >= 0) pendientes++;
+        else if (est.indexOf("proceso") >= 0) proceso++;
+        else if (est.indexOf("complet") >= 0) completadas++;
+    }
+    var elP = document.querySelector(".stat-num");
+    var statNums = document.querySelectorAll(".stat-num");
+    if (statNums[0]) statNums[0].textContent = pendientes;
+    if (statNums[1]) statNums[1].textContent = proceso;
+    if (statNums[2]) statNums[2].textContent = completadas;
+    var badge = document.getElementById("badge-pendientes");
+    if (badge) badge.textContent = pendientes;
+}
+
+/* ── VER MASCOTA ── */
+function verMascota(mascotaId) {
+    fetch("/api/mascotas/" + mascotaId + "/")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (!data.ok) { showToast("Error al cargar mascota", "error"); return; }
+        var m = data.data;
+        document.getElementById("m-nombre").textContent   = m.nombre;
+        document.getElementById("m-raza-sub").textContent = m.raza_nombre + " - " + m.tamano_nombre;
+        document.getElementById("m-raza-val").textContent = m.raza_nombre;
+        document.getElementById("m-dueno").textContent    = m.cliente_nombre;
+        document.getElementById("m-tamano").textContent   = m.tamano_nombre;
+        document.getElementById("m-peso").textContent     = m.peso ? m.peso + " kg" : "-";
+        document.getElementById("m-nac").textContent      = m.fechaNac || "-";
+        document.getElementById("m-estado").textContent   = m.estado;
+        document.getElementById("m-obs-gen").textContent  = m.observaciones || "Sin observaciones.";
+        cargarHistorialMascota(mascotaId);
+        openModal("modal-mascota");
+    })
+    .catch(function() { showToast("Error de conexion", "error"); });
+}
+
+function cargarHistorialMascota(mascotaId) {
+    var el = document.getElementById("m-historial-lista");
+    el.innerHTML = "<div style='color:#bbb;font-size:.85rem;'>Cargando...</div>";
+    fetch("/api/citas/?mascota_id=" + mascotaId)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (!data.ok || !data.data.length) {
+            el.innerHTML = "<div style='color:#bbb;font-size:.85rem;'>Sin historial de servicios.</div>";
+            return;
+        }
+        var html = "";
+        var citas = data.data.slice(0, 8);
+        for (var i = 0; i < citas.length; i++) {
+            var c = citas[i];
+            var chips = "";
+            for (var j = 0; j < c.servicios.length; j++) {
+                chips += "<span class='chip'>" + c.servicios[j].servicio_nombre + "</span> ";
+            }
+            html += "<div class='historia-item'>";
+            html += "<div class='hist-date'>" + c.fecha + " " + c.hora + " · " + c.estado + "</div>";
+            html += "<div>" + (c.observaciones || "<span style='color:#bbb'>Sin observaciones</span>") + "</div>";
+            html += "<div style='margin-top:5px;'>" + chips + "</div>";
+            html += "</div>";
+        }
+        el.innerHTML = html;
+    })
+    .catch(function() { el.innerHTML = "<div style='color:red;font-size:.85rem;'>Error al cargar historial.</div>"; });
+}
+
+/* ── OBSERVACIONES ── */
+function abrirObs(citaId) {
+    fetch("/api/citas/" + citaId + "/")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (!data.ok) { showToast("Error al cargar cita", "error"); return; }
+        var c = data.data;
+        document.getElementById("obs-cita-id").value = citaId;
+        document.getElementById("obs-text").value    = c.observaciones || "";
+        document.getElementById("obs-pelo").value    = c.condicion_pelo || "";
+        document.getElementById("obs-piel").value    = c.condicion_piel || "";
+        openModal("modal-obs");
+    })
+    .catch(function() { showToast("Error de conexion", "error"); });
+}
+
+function guardarObservaciones() {
+    var citaId = document.getElementById("obs-cita-id").value;
+    var obs    = document.getElementById("obs-text").value;
+    var pelo   = document.getElementById("obs-pelo").value;
+    var piel   = document.getElementById("obs-piel").value;
+
+    fetch("/api/citas/" + citaId + "/")
+    .then(function(r) { return r.json(); })
+    .then(function(full) {
+        if (!full.ok) { showToast("Error al cargar cita", "error"); return null; }
+        var c = full.data;
+        var servicios = [];
+        for (var i = 0; i < c.servicios.length; i++) {
+            servicios.push({servicio_id: c.servicios[i].servicio_id, empleado_id: c.servicios[i].empleado_id});
+        }
+        return fetch("/api/citas/" + citaId + "/", {
+            method: "PUT",
+            headers: {"Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN},
+            body: JSON.stringify({
+                fecha: c.fecha, hora: c.hora,
+                mascota_id: c.mascota_id, estado_id: c.estado_id,
+                empleado_id: c.empleado_id,
+                observaciones: obs, condicion_pelo: pelo, condicion_piel: piel,
+                servicios: servicios
+            })
+        });
+    })
+    .then(function(r) { return r ? r.json() : null; })
+    .then(function(data) {
+        if (!data) return;
+        if (data.ok) {
+            showToast("Observaciones guardadas", "success");
+            closeModal("modal-obs");
+        } else {
+            showToast("Error: " + data.error, "error");
+        }
+    })
+    .catch(function() { showToast("Error de conexion", "error"); });
+}
+
+/* ── BUSCAR CITAS POR FECHA ── */
+function buscarCitas() {
+    var fecha  = document.getElementById("filtro-fecha-hist").value;
+    var estado = document.getElementById("filtro-estado-hist").value;
+    var url    = "/api/citas/?empleado_id=" + EMPLEADO_ID;
+    if (fecha)  url += "&fecha=" + fecha;
+    if (estado) url += "&estado_id=" + estado;
+
+    var tbody = document.getElementById("hist-tbody");
+    tbody.innerHTML = "<tr><td colspan='6' style='text-align:center;padding:30px;color:#aaa;'>Buscando...</td></tr>";
+
+    fetch(url)
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (!data.ok || !data.data.length) {
+            tbody.innerHTML = "<tr><td colspan='6'><div class='empty-state'><div class='empty-icon'>📅</div><p>No se encontraron citas.</p></div></td></tr>";
+            return;
+        }
+        var html = "";
+        for (var i = 0; i < data.data.length; i++) {
+            var c = data.data[i];
+            var badgeCls = "badge-cancelada";
+            var est = c.estado.toLowerCase();
+            if (est.indexOf("pendiente") >= 0 || est.indexOf("confirmada") >= 0) badgeCls = "badge-programada";
+            else if (est.indexOf("proceso") >= 0) badgeCls = "badge-proceso";
+            else if (est.indexOf("complet") >= 0) badgeCls = "badge-finalizada";
+
+            var chips = "";
+            for (var j = 0; j < c.servicios.length; j++) {
+                chips += "<span class='chip'>" + c.servicios[j].servicio_nombre + "</span> ";
+            }
+            html += "<tr>";
+            html += "<td>" + c.fecha + "</td>";
+            html += "<td><strong>" + c.hora + "</strong></td>";
+            html += "<td style='font-weight:700;color:var(--primary);'>" + c.mascota_nombre + "</td>";
+            html += "<td>" + chips + "</td>";
+            html += "<td><span class='badge " + badgeCls + "'>" + c.estado + "</span></td>";
+            html += "<td><div class='actions-group'>";
+            html += "<button class='btn btn-info-sm' onclick='verMascota(" + c.mascota_id + ")'>🐶</button>";
+            html += "<button class='btn btn-obs' onclick='abrirObs(" + c.clave + ")'>📝</button>";
+            html += "</div></td>";
+            html += "</tr>";
+        }
+        tbody.innerHTML = html;
+    })
+    .catch(function() { tbody.innerHTML = "<tr><td colspan='6' style='text-align:center;color:red;'>Error al buscar.</td></tr>"; });
+}
+
+/* ── MASCOTAS ── */
+var mascotasCache = [];
+function cargarMascotas() {
+    var tbody = document.getElementById("mascotas-tbody");
+    tbody.innerHTML = "<tr><td colspan='7' style='text-align:center;padding:30px;color:#aaa;'>Cargando...</td></tr>";
+    fetch("/api/mascotas/")
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        mascotasCache = data.ok ? data.data : [];
+        renderMascotas(mascotasCache);
+    })
+    .catch(function() {
+        document.getElementById("mascotas-tbody").innerHTML =
+            "<tr><td colspan='7' style='text-align:center;color:red;'>Error al cargar.</td></tr>";
+    });
+}
+
+function renderMascotas(lista) {
+    var tbody = document.getElementById("mascotas-tbody");
+    if (!lista.length) {
+        tbody.innerHTML = "<tr><td colspan='7'><div class='empty-state'><div class='empty-icon'>🐕</div><p>Sin resultados.</p></div></td></tr>";
+        return;
+    }
+    var html = "";
+    for (var i = 0; i < lista.length; i++) {
+        var m = lista[i];
+        html += "<tr>";
+        html += "<td><strong style='color:var(--primary);'>" + m.nombre + "</strong></td>";
+        html += "<td>" + m.raza_nombre + "</td>";
+        html += "<td>" + m.tamano_nombre + "</td>";
+        html += "<td style='font-size:.82rem;'>" + m.cliente_nombre + "</td>";
+        html += "<td>" + (m.peso ? m.peso + " kg" : "-") + "</td>";
+        html += "<td><span class='badge badge-programada'>" + m.estado + "</span></td>";
+        html += "<td><button class='btn btn-info-sm' onclick='verMascota(" + m.clave + ")'>👁 Ver</button></td>";
+        html += "</tr>";
+    }
+    tbody.innerHTML = html;
+}
+
+function buscarMascotas() {
+    var q = document.getElementById("buscar-mascota-inp").value.toLowerCase();
+    var filtrada = [];
+    for (var i = 0; i < mascotasCache.length; i++) {
+        var m = mascotasCache[i];
+        if (m.nombre.toLowerCase().indexOf(q) >= 0 ||
+            m.cliente_nombre.toLowerCase().indexOf(q) >= 0 ||
+            m.raza_nombre.toLowerCase().indexOf(q) >= 0) {
+            filtrada.push(m);
+        }
+    }
+    renderMascotas(filtrada);
+}
+
+/* ── JORNADA ── */
+var jornadaInicio = null;
+var jornadaTimer  = null;
+
+function iniciarJornada() {
+    jornadaInicio = new Date();
+    localStorage.setItem("jornada_inicio", jornadaInicio.toISOString());
+    document.getElementById("btn-iniciar-jornada").style.display = "none";
+    document.getElementById("btn-fin-jornada").style.display     = "flex";
+    document.getElementById("jornada-dot").className    = "dot dot-active";
+    document.getElementById("jornada-text").textContent = "Jornada activa";
+    document.getElementById("jornada-label-txt").textContent = "Jornada en curso";
+    tickJornada();
+    fetch("/api/estilista/jornada/", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN},
+        body: JSON.stringify({accion: "inicio", empleado_id: EMPLEADO_ID, hora: jornadaInicio.toISOString()})
+    }).catch(function() {});
+    showToast("Jornada iniciada", "success");
+}
+
+function finalizarJornada() {
+    if (!confirm("Finalizar jornada?")) return;
+    var fin = new Date();
+    if (jornadaTimer) clearTimeout(jornadaTimer);
+    fetch("/api/estilista/jornada/", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-CSRFToken": CSRF_TOKEN},
+        body: JSON.stringify({accion: "fin", empleado_id: EMPLEADO_ID, hora: fin.toISOString()})
+    }).catch(function() {});
+    document.getElementById("btn-iniciar-jornada").style.display = "flex";
+    document.getElementById("btn-fin-jornada").style.display     = "none";
+    document.getElementById("jornada-dot").className    = "dot dot-inactive";
+    document.getElementById("jornada-text").textContent = "Jornada finalizada";
+    document.getElementById("jornada-label-txt").textContent = "Jornada finalizada";
+    document.getElementById("jornada-time-txt").textContent  = "Finalizo a las " + fin.toLocaleTimeString("es-MX", {hour:"2-digit", minute:"2-digit"});
+    localStorage.removeItem("jornada_inicio");
+    jornadaInicio = null;
+    showToast("Jornada finalizada", "success");
+}
+
+function tickJornada() {
+    if (!jornadaInicio) return;
+    var diff = Math.floor((new Date() - jornadaInicio) / 1000);
+    var h    = Math.floor(diff / 3600).toString();
+    var m    = Math.floor((diff % 3600) / 60).toString();
+    if (h.length < 2) h = "0" + h;
+    if (m.length < 2) m = "0" + m;
+    document.getElementById("jornada-time-txt").textContent =
+        "Inicio: " + jornadaInicio.toLocaleTimeString("es-MX", {hour:"2-digit", minute:"2-digit"}) +
+        " — Tiempo activo: " + h + ":" + m;
+    jornadaTimer = setTimeout(tickJornada, 30000);
+}
+
+(function restoreJornada() {
+    var s = localStorage.getItem("jornada_inicio");
+    if (s) {
+        jornadaInicio = new Date(s);
+        document.getElementById("btn-iniciar-jornada").style.display = "none";
+        document.getElementById("btn-fin-jornada").style.display     = "flex";
+        document.getElementById("jornada-dot").className    = "dot dot-active";
+        document.getElementById("jornada-text").textContent = "Jornada activa";
+        document.getElementById("jornada-label-txt").textContent = "Jornada en curso";
+        tickJornada();
+    }
+}());
+
+/* ── MODALES ── */
+function openModal(id)  { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+var overlays = document.querySelectorAll(".modal-overlay");
+for (var oi = 0; oi < overlays.length; oi++) {
+    overlays[oi].addEventListener("click", function(e) {
+        if (e.target === this) this.classList.remove("open");
+    });
+}
+
+/* ── TOAST ── */
+function showToast(msg, type) {
+    var t = document.createElement("div");
+    t.className = "toast";
+    if (type === "success") t.className += " success-toast";
+    if (type === "error")   t.className += " error-toast";
+    t.textContent = msg;
+    document.getElementById("toast-container").appendChild(t);
+    setTimeout(function() { t.parentNode && t.parentNode.removeChild(t); }, 3500);
+}
+
+/* ── INIT ── */
+document.getElementById("filtro-fecha-hist").value = HOY;
 </script>
-{% endblock %}
+</body>
+</html>

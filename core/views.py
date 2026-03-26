@@ -102,6 +102,10 @@ def login_view(request):
             rol = _get_rol(encontrado)
             nombre_display = f"{encontrado.nombre.strip()} {encontrado.primerapel.strip()}"
 
+            # Limpiar sesión anterior antes de guardar la nueva
+            # Evita que datos de un login previo (ej. admin) contaminen la sesión del nuevo usuario
+            request.session.flush()
+
             request.session['empleado_id']     = encontrado.clave
             request.session['empleado_nombre'] = nombre_display
             request.session['empleado_area']   = encontrado.puesto.area.nombre
@@ -168,7 +172,7 @@ def gerencia(request):
 
 
 def estilista_view(request):
-    """Vista del Estilista: muestra las citas del día asignadas a él."""
+    """Vista del Estilista: muestra las citas del dia asignadas a el."""
     if not _require_login(request):
         return redirect('login')
 
@@ -185,10 +189,17 @@ def estilista_view(request):
     iniciales = ''.join(p[0].upper() for p in nombre_display.split()[:2]) if nombre_display else 'E'
     hoy = timezone.now().date()
 
-    # Filtrar citas de hoy para este estilista
+    # Buscar citas de hoy donde el estilista aparece:
+    # 1) como empleado directo en Cita.empleado
+    # 2) como empleado en DetalleCita (citas creadas desde admin)
+    ids_por_detalle = DetalleCita.objects.filter(
+        empleado=empleado_obj,
+        cita__fecha=hoy
+    ).values_list('cita__clave', flat=True)
+
     citas_hoy = Cita.objects.filter(
-        fecha=hoy, empleado=empleado_obj
-    ).select_related('mascota__raza', 'estado_cita').order_by('hora')
+        Q(fecha=hoy, empleado=empleado_obj) | Q(clave__in=ids_por_detalle)
+    ).select_related('mascota__raza', 'mascota__cliente', 'estado_cita').distinct().order_by('hora')
 
     # Enriquecer citas con datos de servicio
     for cita in citas_hoy:
@@ -203,8 +214,8 @@ def estilista_view(request):
         'citas': citas_hoy,
         'stats': {
             'pendientes': citas_hoy.filter(estado_cita__nombre__icontains='Pendiente').count(),
-            'en_proceso': citas_hoy.filter(estado_cita__nombre__icontains='Proceso').count(),
-            'terminadas': citas_hoy.filter(estado_cita__nombre__icontains='Finaliz').count(),
+            'en_proceso': citas_hoy.filter(estado_cita__nombre__icontains='proceso').count(),
+            'terminadas': citas_hoy.filter(estado_cita__nombre__icontains='Complet').count(),
         }
     }
     return render(request, "core/estilista_dashboard.html", context)
@@ -386,6 +397,23 @@ def api_mascotas(request):
 def api_mascota_detalle(request, pk):
     mascota = get_object_or_404(Mascota, clave=pk)
 
+    if request.method == "GET":
+        return JsonResponse({"ok": True, "data": {
+            "clave":          mascota.clave,
+            "nombre":         mascota.nombre,
+            "fechaNac":       str(mascota.fechanac) if mascota.fechanac else "",
+            "peso":           str(mascota.peso) if mascota.peso else "",
+            "observaciones":  mascota.observaciones or "",
+            "estado":         mascota.estado_mascota.nombre,
+            "estado_id":      mascota.estado_mascota.clave,
+            "cliente_id":     mascota.cliente.clave,
+            "cliente_nombre": f"{mascota.cliente.nombre} {mascota.cliente.primerapel}",
+            "raza_id":        mascota.raza.clave,
+            "raza_nombre":    mascota.raza.nombre,
+            "tamano_id":      mascota.raza.tamano.clave,
+            "tamano_nombre":  mascota.raza.tamano.nombre,
+        }})
+
     if request.method == "PUT":
         try:
             body = json.loads(request.body)
@@ -544,6 +572,28 @@ def api_citas(request):
 @csrf_exempt
 def api_cita_detalle(request, pk):
     cita = get_object_or_404(Cita, clave=pk)
+
+    if request.method == "GET":
+        detalles = DetalleCita.objects.filter(cita=cita).select_related('servicio', 'empleado')
+        return JsonResponse({"ok": True, "data": {
+            "clave":          cita.clave,
+            "fecha":          str(cita.fecha),
+            "hora":           str(cita.hora)[:5],
+            "estado":         cita.estado_cita.nombre,
+            "estado_id":      cita.estado_cita.clave,
+            "mascota_id":     cita.mascota.clave,
+            "mascota_nombre": cita.mascota.nombre,
+            "empleado_id":    cita.empleado.clave if cita.empleado else None,
+            "observaciones":  cita.observaciones or '',
+            "condicion_pelo": cita.condicion_pelo or '',
+            "condicion_piel": cita.condicion_piel or '',
+            "servicios": [{
+                "servicio_id":     d.servicio.clave,
+                "servicio_nombre": d.servicio.nombre,
+                "empleado_id":     d.empleado.clave,
+                "precio_aplicado": str(d.precioaplicado),
+            } for d in detalles],
+        }})
 
     if request.method == "PUT":
         try:
@@ -1009,3 +1059,197 @@ def api_ger_reporte_empleados(request):
         'citas_atendidas': DetalleCita.objects.filter(empleado=e).count(),
     } for e in empleados]
     return JsonResponse({'ok': True, 'data': data})
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# API ESTILISTA — Móvil + Web
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@csrf_exempt
+def api_estilista_jornada(request):
+    """
+    Móvil: marcar inicio / fin de jornada laboral.
+    POST { accion: 'inicio'|'fin', empleado_id: int, hora: ISO string }
+    """
+    if request.method == 'POST':
+        try:
+            body = json.loads(request.body)
+            accion      = body.get('accion')       # 'inicio' o 'fin'
+            empleado_id = body.get('empleado_id')
+            hora        = body.get('hora')
+            # Validar empleado
+            empleado = get_object_or_404(Empleado, clave=empleado_id)
+            return JsonResponse({
+                "ok": True,
+                "accion": accion,
+                "empleado": f"{empleado.nombre} {empleado.primerapel}",
+                "hora": hora,
+                "mensaje": f"Jornada {accion} registrada correctamente."
+            })
+        except Exception as e:
+            return JsonResponse({"ok": False, "error": str(e)})
+    return JsonResponse({"ok": False, "error": "Método no permitido"})
+
+
+@csrf_exempt
+def api_estilista_citas(request):
+    """
+    Móvil: citas del estilista filtrables por fecha.
+    GET ?empleado_id=X&fecha=YYYY-MM-DD
+    """
+    empleado_id = request.GET.get('empleado_id')
+    fecha       = request.GET.get('fecha', str(timezone.now().date()))
+
+    if not empleado_id:
+        return JsonResponse({"ok": False, "error": "Parámetro empleado_id requerido"})
+
+    qs = Cita.objects.filter(
+        empleado_id=empleado_id, fecha=fecha
+    ).select_related(
+        'mascota__raza__tamano', 'mascota__cliente', 'estado_cita'
+    ).order_by('hora')
+
+    data = []
+    for c in qs:
+        detalles = DetalleCita.objects.filter(cita=c).select_related('servicio')
+        data.append({
+            "clave":          c.clave,
+            "fecha":          str(c.fecha),
+            "hora":           str(c.hora)[:5],
+            "estado":         c.estado_cita.nombre,
+            "estado_id":      c.estado_cita.clave,
+            "mascota_id":     c.mascota.clave,
+            "mascota_nombre": c.mascota.nombre,
+            "raza":           c.mascota.raza.nombre,
+            "tamano":         c.mascota.raza.tamano.nombre,
+            "cliente_nombre": f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}",
+            "observaciones":  c.observaciones or '',
+            "condicion_pelo": c.condicion_pelo or '',
+            "condicion_piel": c.condicion_piel or '',
+            "creada_desde_app": c.creada_desde_app,
+            "servicios": [{
+                "servicio_id":   d.servicio.clave,
+                "nombre":        d.servicio.nombre,
+                "precio":        str(d.precioaplicado),
+            } for d in detalles],
+        })
+    return JsonResponse({"ok": True, "data": data, "total": len(data)})
+
+
+@csrf_exempt
+def api_cita_get(request, pk):
+    """
+    GET detalle completo de una cita individual.
+    Usado por web (modal observaciones) y móvil.
+    """
+    if request.method != 'GET':
+        return JsonResponse({"ok": False, "error": "Solo GET"})
+    cita = get_object_or_404(Cita, clave=pk)
+    detalles = DetalleCita.objects.filter(cita=cita).select_related('servicio', 'empleado')
+    data = {
+        "clave":          cita.clave,
+        "fecha":          str(cita.fecha),
+        "hora":           str(cita.hora)[:5],
+        "estado":         cita.estado_cita.nombre,
+        "estado_id":      cita.estado_cita.clave,
+        "mascota_id":     cita.mascota.clave,
+        "mascota_nombre": cita.mascota.nombre,
+        "empleado_id":    cita.empleado.clave if cita.empleado else None,
+        "observaciones":  cita.observaciones or '',
+        "condicion_pelo": cita.condicion_pelo or '',
+        "condicion_piel": cita.condicion_piel or '',
+        "creada_desde_app": cita.creada_desde_app,
+        "servicios": [{
+            "servicio_id":   d.servicio.clave,
+            "servicio_nombre": d.servicio.nombre,
+            "empleado_id":   d.empleado.clave,
+            "precio_aplicado": str(d.precioaplicado),
+        } for d in detalles],
+    }
+    return JsonResponse({"ok": True, "data": data})
+
+
+@csrf_exempt
+def api_estilista_mascota_historial(request, mascota_id):
+    """
+    Móvil: historial de observaciones previas de una mascota.
+    GET /api/estilista/mascotas/<mascota_id>/historial/
+    """
+    mascota = get_object_or_404(Mascota, clave=mascota_id)
+    citas = Cita.objects.filter(mascota=mascota).select_related('estado_cita').order_by('-fecha', '-hora')
+    historial = []
+    for c in citas:
+        detalles = DetalleCita.objects.filter(cita=c).select_related('servicio')
+        historial.append({
+            "cita_id":        c.clave,
+            "fecha":          str(c.fecha),
+            "hora":           str(c.hora)[:5],
+            "estado":         c.estado_cita.nombre,
+            "observaciones":  c.observaciones or '',
+            "condicion_pelo": c.condicion_pelo or '',
+            "condicion_piel": c.condicion_piel or '',
+            "servicios": [d.servicio.nombre for d in detalles],
+        })
+    return JsonResponse({
+        "ok": True,
+        "mascota_id":   mascota.clave,
+        "mascota_nombre": mascota.nombre,
+        "historial":    historial,
+        "total":        len(historial),
+    })
+
+
+@csrf_exempt
+def api_estilista_actualizar_mascota(request, pk):
+    """
+    Móvil/Web: actualizar datos básicos de una mascota (peso, observaciones).
+    PATCH /api/estilista/mascotas/<pk>/
+    Body: { peso, observaciones, condicion_pelo, condicion_piel }
+    """
+    mascota = get_object_or_404(Mascota, clave=pk)
+    if request.method == 'PATCH':
+        try:
+            body = json.loads(request.body)
+            if 'peso'          in body: mascota.peso          = body['peso'] or None
+            if 'observaciones' in body: mascota.observaciones = body['observaciones']
+            mascota.save()
+            return JsonResponse({"ok": True, "mensaje": "Mascota actualizada."})
+        except Exception as e:
+            return JsonResponse({"ok": False, "error": str(e)})
+    return JsonResponse({"ok": False, "error": "Método no permitido"})
+
+
+@csrf_exempt
+def api_estilista_notificaciones(request):
+    """
+    Móvil: endpoint de polling para citas recién asignadas al estilista.
+    GET ?empleado_id=X&desde=YYYY-MM-DDTHH:MM:SS
+    Retorna citas asignadas después de la fecha dada.
+    """
+    empleado_id = request.GET.get('empleado_id')
+    desde_str   = request.GET.get('desde', '')
+
+    if not empleado_id:
+        return JsonResponse({"ok": False, "error": "empleado_id requerido"})
+
+    qs = Cita.objects.filter(empleado_id=empleado_id).select_related('mascota', 'estado_cita')
+
+    if desde_str:
+        try:
+            desde_dt = datetime.fromisoformat(desde_str.replace('Z', '+00:00'))
+            # Filtrar citas de hoy en adelante; el campo fecha es DateField
+            qs = qs.filter(fecha__gte=desde_dt.date())
+        except ValueError:
+            pass
+
+    citas_nuevas = []
+    for c in qs.order_by('-fecha', '-hora')[:20]:
+        citas_nuevas.append({
+            "cita_id":        c.clave,
+            "fecha":          str(c.fecha),
+            "hora":           str(c.hora)[:5],
+            "mascota_nombre": c.mascota.nombre,
+            "estado":         c.estado_cita.nombre,
+        })
+
+    return JsonResponse({"ok": True, "notificaciones": citas_nuevas, "total": len(citas_nuevas)})

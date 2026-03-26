@@ -13,7 +13,10 @@ SECRET_KEY = 'django-insecure-cambia-esta-clave-en-produccion-!@#$%^&*()'
 DEBUG = True
 
 # Permite conexión desde navegador, emulador Android y dispositivos reales en la misma red
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = ['192.168.1.5', '127.0.0.1', 'localhost']
+
+# Evita el error 500 en POST sin diagonal final (las APIs usan /api/mascotas sin slash)
+APPEND_SLASH = False
 
 # ── APPS INSTALADAS ───────────────────────────────────────────────────────────
 INSTALLED_APPS = [
