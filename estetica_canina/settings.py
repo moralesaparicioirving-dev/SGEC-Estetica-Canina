@@ -13,7 +13,8 @@ SECRET_KEY = 'django-insecure-cambia-esta-clave-en-produccion-!@#$%^&*()'
 DEBUG = True
 
 # Permite conexión desde navegador, emulador Android y dispositivos reales en la misma red
-ALLOWED_HOSTS = ['192.168.1.5', '127.0.0.1', 'localhost']
+# ALLOWED_HOSTS = ['192.168.1.5', '127.0.0.1', 'localhost'] ORIGINAL
+ALLOWED_HOSTS = ['*'] # Poner el asterisco * le dice a Django "acepta conexiones desde cualquier IP"
 
 # Evita el error 500 en POST sin diagonal final (las APIs usan /api/mascotas sin slash)
 APPEND_SLASH = False
