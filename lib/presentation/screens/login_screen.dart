@@ -3,9 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:estetica_canina_m/presentation/screens/client_home_screen.dart';
 import 'package:estetica_canina_m/presentation/screens/worker_home_screen.dart';
 import 'package:estetica_canina_m/services/api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-// Opcional: Si vas a manejar el estado con Riverpod desde aquí, 
-// puedes cambiar StatefulWidget por ConsumerStatefulWidget en el futuro.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -18,20 +17,23 @@ class _LoginScreenState extends State<LoginScreen> {
   // true = Cliente, false = Trabajador/Groomer
   bool isClientLogin = true;
 
+  // Controladores de texto
   final TextEditingController _usuarioController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  bool _estaCargando = false; // Para mostrar una ruedita de carga luego
+  final TextEditingController _telefonoController = TextEditingController(); // <- NUEVO
+
+  bool _estaCargando = false; 
 
   @override
   void dispose() {
     _usuarioController.dispose();
     _passwordController.dispose();
+    _telefonoController.dispose(); // No olvides limpiar este también
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Obtenemos el color principal que definiste en tu main.dart
     final primaryColor = Theme.of(context).colorScheme.primary;
 
     return Scaffold(
@@ -61,7 +63,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const SizedBox(height: 40),
-                    // Aquí puedes poner el logo de la estética canina
                     Icon(
                       isClientLogin ? Icons.pets : Icons.content_cut,
                       size: 80,
@@ -102,7 +103,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     Expanded(
                       child: GestureDetector(
-                        onTap: () => setState(() => isClientLogin = true),
+                        onTap: () => setState(() {
+                          isClientLogin = true;
+                          // Limpiamos los campos al cambiar de modo
+                          _usuarioController.clear();
+                          _passwordController.clear();
+                        }),
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           decoration: BoxDecoration(
@@ -123,7 +129,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     Expanded(
                       child: GestureDetector(
-                        onTap: () => setState(() => isClientLogin = false),
+                        onTap: () => setState(() {
+                          isClientLogin = false;
+                          _telefonoController.clear(); // Limpiamos el teléfono
+                        }),
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           decoration: BoxDecoration(
@@ -149,40 +158,50 @@ class _LoginScreenState extends State<LoginScreen> {
 
             const SizedBox(height: 40),
 
-            // 3. Formulario de Inicio de Sesión
+            // 3. Formulario de Inicio de Sesión Dinámico
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 30),
               child: Column(
                 children: [
-                  _buildTextField(
-                    controller: _usuarioController,
-                    hintText: 'Correo electrónico',
-                    icon: Icons.email_outlined,
-                  ),
-                  const SizedBox(height: 20),
-                  _buildTextField(
-                    controller: _passwordController,
-                    hintText: 'Contraseña',
-                    icon: Icons.lock_outline,
-                    isPassword: true,
-                  ),
-                  const SizedBox(height: 15),
-                  
-                  // Botón de "Olvidé mi contraseña"
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () {},
-                      child: Text(
-                        '¿Olvidaste tu contraseña?',
-                        style: TextStyle(color: isClientLogin ? primaryColor : Colors.orange.shade700),
+                  // --- SI ES CLIENTE ---
+                  if (isClientLogin) ...[
+                    _buildTextField(
+                      controller: _telefonoController,
+                      hintText: 'Número de teléfono (Ej. 6641234567)',
+                      icon: Icons.phone_android,
+                      inputType: TextInputType.phone, // Teclado numérico
+                    ),
+                  ] 
+                  // --- SI ES TRABAJADOR ---
+                  else ...[
+                    _buildTextField(
+                      controller: _usuarioController,
+                      hintText: 'Nombre de usuario',
+                      icon: Icons.person_outline,
+                    ),
+                    const SizedBox(height: 20),
+                    _buildTextField(
+                      controller: _passwordController,
+                      hintText: 'Contraseña',
+                      icon: Icons.lock_outline,
+                      isPassword: true,
+                    ),
+                    const SizedBox(height: 15),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {},
+                        child: Text(
+                          '¿Olvidaste tu contraseña?',
+                          style: TextStyle(color: Colors.orange.shade700),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   
                   const SizedBox(height: 20),
 
-                  // 4. Botón de Ingreso
+                  // 4. Botón de Ingreso Inteligente
                   SizedBox(
                     width: double.infinity,
                     height: 55,
@@ -195,27 +214,40 @@ class _LoginScreenState extends State<LoginScreen> {
                         elevation: 5,
                       ),
                       onPressed: () async {
-                        // 1. Validar que no estén vacíos
-                        if (_usuarioController.text.isEmpty || _passwordController.text.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Por favor llena ambos campos')),
-                          );
-                          return;
+                        // 1. Validaciones básicas según el modo
+                        if (isClientLogin) {
+                          if (_telefonoController.text.trim().isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Por favor ingresa tu número de teléfono')),
+                            );
+                            return;
+                          }
+                        } else {
+                          if (_usuarioController.text.isEmpty || _passwordController.text.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Por favor llena ambos campos')),
+                            );
+                            return;
+                          }
                         }
 
-                        // 2. Mostrar ruedita de carga (opcional, pero buena práctica)
-                        // Aquí podrías cambiar _estaCargando a true con un setState si es un StatefulWidget
-
-                        // 3. Llamar al servidor de tu compañera
-                        final api = ApiService();
-                        final respuesta = await api.iniciarSesion(
-                          _usuarioController.text, 
-                          _passwordController.text
+                        // Indicador visual de carga (opcional)
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Conectando...'), duration: Duration(seconds: 1)),
                         );
 
-                        // 4. Analizar la respuesta del servidor
+                        // 2. Llamada a la API
+                        final api = ApiService();
+                        Map<String, dynamic> respuesta;
+
+                        if (isClientLogin) {
+                          respuesta = await api.loginCliente(_telefonoController.text.trim());
+                        } else {
+                          respuesta = await api.iniciarSesion(_usuarioController.text.trim(), _passwordController.text.trim());
+                        }
+
+                        // 3. Manejo de la respuesta
                         if (respuesta.containsKey('error')) {
-                          // Si la contraseña está mal o no hay conexión, mostramos el error
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(respuesta['error']),
@@ -223,24 +255,59 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           );
                         } else {
-                          // ¡ÉXITO! El servidor nos dejó pasar
+                          // ¡ÉXITO! 
+
+                          // ---------------------------------------------------------
+                          // 🛠️ CÓDIGO NUEVO: GUARDAR EL ID EN SHARED PREFERENCES
+                          // ---------------------------------------------------------
+                          final prefs = await SharedPreferences.getInstance();
+
+                          // Buscamos todas las posibles palabras que tu compañera pudo usar:
+                          if (respuesta.containsKey('clave')) {
+                            await prefs.setString('cliente_id', respuesta['clave'].toString());
+                          } else if (respuesta.containsKey('id')) {
+                            await prefs.setString('cliente_id', respuesta['id'].toString());
+                          } else if (respuesta.containsKey('cliente_id')) {
+                            await prefs.setString('cliente_id', respuesta['cliente_id'].toString());
+                          }
+                          // ---------------------------------------------------------
+
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('¡Conexión Exitosa!'),
+                              content: Text('¡Bienvenido!'),
                               backgroundColor: Colors.green,
+                              duration: Duration(seconds: 1),
+                            ),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('¡Bienvenido!'),
+                              backgroundColor: Colors.green,
+                              duration: Duration(seconds: 1),
                             ),
                           );
                           
-                          // Aquí es donde leeríamos si es "cliente" o "trabajador" para 
-                          // mandarlo a su pantalla correspondiente. Por ahora, si es éxito, 
-                          // lo mandamos al WorkerHomeScreen como prueba:
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(builder: (context) => const WorkerHomeScreen()),
-                          );
+                          // 4. Redirección basada en el rol
+                          final rol = respuesta['rol'] ?? '';
+
+                          if (rol == 'trabajador') {
+                            Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(builder: (context) => const WorkerHomeScreen()),
+                            );
+                          } else if (rol == 'cliente') {
+                            Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(builder: (context) => const ClientHomeScreen()),
+                            );
+                          } else {
+                            // Por si acaso
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Error: Rol desconocido.')),
+                            );
+                          }
                         }
                       },
-                      // 👆 FIN DEL NUEVO onPressed 👆
                       child: Text(
                         'Iniciar Sesión',
                         style: GoogleFonts.poppins(
@@ -260,12 +327,13 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // Widget personalizado para los campos de texto
+  // Widget personalizado modificado para aceptar TextInputType (teclado numérico)
   Widget _buildTextField({
     required TextEditingController controller,
     required String hintText,
     required IconData icon,
     bool isPassword = false,
+    TextInputType inputType = TextInputType.text,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -282,6 +350,7 @@ class _LoginScreenState extends State<LoginScreen> {
       child: TextField(
         controller: controller,
         obscureText: isPassword,
+        keyboardType: inputType, // <- Permite cambiar al teclado numérico
         decoration: InputDecoration(
           prefixIcon: Icon(icon, color: Colors.grey),
           hintText: hintText,
