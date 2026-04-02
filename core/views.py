@@ -230,6 +230,46 @@ def api_login(request):
     """Alias del login para la ruta /api/login/ que usa Flutter."""
     return login_view(request)
 
+@csrf_exempt
+def api_login_cliente(request):
+    """
+    Login exclusivo para clientes usando solo su número de teléfono.
+    Busca en la tabla TelefonoCliente y devuelve los datos del Cliente.
+    """
+    if request.method == "POST":
+        try:
+            body = json.loads(request.body)
+            telefono_p = body.get("telefono", "").strip()
+
+            if not telefono_p:
+                return JsonResponse({"ok": False, "error": "Por favor ingresa un número de teléfono."}, status=400)
+
+            # Buscamos si existe ese teléfono en la base de datos
+            # Usamos select_related para traer los datos del cliente de un solo golpe
+            tel_obj = TelefonoCliente.objects.select_related('cliente__estado').filter(telefono=telefono_p).first()
+
+            if tel_obj:
+                cliente = tel_obj.cliente
+                
+                # Opcional: Verificar que el cliente no esté dado de baja
+                if 'inactivo' in cliente.estado.nombre.lower():
+                    return JsonResponse({"ok": False, "error": "Esta cuenta está inactiva. Contacta a recepción."}, status=401)
+
+                # Si todo está bien, le damos la bienvenida
+                return JsonResponse({
+                    "ok": True,
+                    "rol": "cliente",
+                    "cliente_id": cliente.clave,
+                    "nombre": f"{cliente.nombre} {cliente.primerapel}".strip(),
+                })
+            else:
+                return JsonResponse({"ok": False, "error": "Teléfono no registrado. Verifica tu número."}, status=401)
+
+        except Exception as e:
+            return JsonResponse({"ok": False, "error": f"Error del servidor: {str(e)}"}, status=500)
+
+    return JsonResponse({"ok": False, "error": "Método no permitido"}, status=405)
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # API CLIENTES
