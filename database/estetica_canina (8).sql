@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1
--- Tiempo de generación: 14-03-2026 a las 00:36:11
+-- Tiempo de generación: 04-04-2026 a las 21:57:22
 -- Versión del servidor: 10.4.32-MariaDB
 -- Versión de PHP: 8.2.12
 
@@ -106,7 +106,75 @@ INSERT INTO `auth_permission` (`id`, `name`, `content_type_id`, `codename`) VALU
 (21, 'Can add session', 6, 'add_session'),
 (22, 'Can change session', 6, 'change_session'),
 (23, 'Can delete session', 6, 'delete_session'),
-(24, 'Can view session', 6, 'view_session');
+(24, 'Can view session', 6, 'view_session'),
+(25, 'Can add area', 7, 'add_area'),
+(26, 'Can change area', 7, 'change_area'),
+(27, 'Can delete area', 7, 'delete_area'),
+(28, 'Can view area', 7, 'view_area'),
+(29, 'Can add cita', 8, 'add_cita'),
+(30, 'Can change cita', 8, 'change_cita'),
+(31, 'Can delete cita', 8, 'delete_cita'),
+(32, 'Can view cita', 8, 'view_cita'),
+(33, 'Can add cliente', 9, 'add_cliente'),
+(34, 'Can change cliente', 9, 'change_cliente'),
+(35, 'Can delete cliente', 9, 'delete_cliente'),
+(36, 'Can view cliente', 9, 'view_cliente'),
+(37, 'Can add Estilista', 10, 'add_empleado'),
+(38, 'Can change Estilista', 10, 'change_empleado'),
+(39, 'Can delete Estilista', 10, 'delete_empleado'),
+(40, 'Can view Estilista', 10, 'view_empleado'),
+(41, 'Can add estado cita', 11, 'add_estadocita'),
+(42, 'Can change estado cita', 11, 'change_estadocita'),
+(43, 'Can delete estado cita', 11, 'delete_estadocita'),
+(44, 'Can view estado cita', 11, 'view_estadocita'),
+(45, 'Can add estado cliente', 12, 'add_estadocliente'),
+(46, 'Can change estado cliente', 12, 'change_estadocliente'),
+(47, 'Can delete estado cliente', 12, 'delete_estadocliente'),
+(48, 'Can view estado cliente', 12, 'view_estadocliente'),
+(49, 'Can add estado mascota', 13, 'add_estadomascota'),
+(50, 'Can change estado mascota', 13, 'change_estadomascota'),
+(51, 'Can delete estado mascota', 13, 'delete_estadomascota'),
+(52, 'Can view estado mascota', 13, 'view_estadomascota'),
+(53, 'Can add servicio', 14, 'add_servicio'),
+(54, 'Can change servicio', 14, 'change_servicio'),
+(55, 'Can delete servicio', 14, 'delete_servicio'),
+(56, 'Can view servicio', 14, 'view_servicio'),
+(57, 'Can add tamano', 15, 'add_tamano'),
+(58, 'Can change tamano', 15, 'change_tamano'),
+(59, 'Can delete tamano', 15, 'delete_tamano'),
+(60, 'Can view tamano', 15, 'view_tamano'),
+(61, 'Can add tipo pago', 16, 'add_tipopago'),
+(62, 'Can change tipo pago', 16, 'change_tipopago'),
+(63, 'Can delete tipo pago', 16, 'delete_tipopago'),
+(64, 'Can view tipo pago', 16, 'view_tipopago'),
+(65, 'Can add telefono empleado', 17, 'add_telefonoempleado'),
+(66, 'Can change telefono empleado', 17, 'change_telefonoempleado'),
+(67, 'Can delete telefono empleado', 17, 'delete_telefonoempleado'),
+(68, 'Can view telefono empleado', 17, 'view_telefonoempleado'),
+(69, 'Can add telefono cliente', 18, 'add_telefonocliente'),
+(70, 'Can change telefono cliente', 18, 'change_telefonocliente'),
+(71, 'Can delete telefono cliente', 18, 'delete_telefonocliente'),
+(72, 'Can view telefono cliente', 18, 'view_telefonocliente'),
+(73, 'Can add raza', 19, 'add_raza'),
+(74, 'Can change raza', 19, 'change_raza'),
+(75, 'Can delete raza', 19, 'delete_raza'),
+(76, 'Can view raza', 19, 'view_raza'),
+(77, 'Can add puesto', 20, 'add_puesto'),
+(78, 'Can change puesto', 20, 'change_puesto'),
+(79, 'Can delete puesto', 20, 'delete_puesto'),
+(80, 'Can view puesto', 20, 'view_puesto'),
+(81, 'Can add pago', 21, 'add_pago'),
+(82, 'Can change pago', 21, 'change_pago'),
+(83, 'Can delete pago', 21, 'delete_pago'),
+(84, 'Can view pago', 21, 'view_pago'),
+(85, 'Can add mascota', 22, 'add_mascota'),
+(86, 'Can change mascota', 22, 'change_mascota'),
+(87, 'Can delete mascota', 22, 'delete_mascota'),
+(88, 'Can view mascota', 22, 'view_mascota'),
+(89, 'Can add detalle cita', 23, 'add_detallecita'),
+(90, 'Can change detalle cita', 23, 'change_detallecita'),
+(91, 'Can delete detalle cita', 23, 'delete_detallecita'),
+(92, 'Can view detalle cita', 23, 'view_detallecita');
 
 -- --------------------------------------------------------
 
@@ -135,7 +203,10 @@ CREATE TABLE `auth_user` (
 INSERT INTO `auth_user` (`id`, `password`, `last_login`, `is_superuser`, `username`, `first_name`, `last_name`, `email`, `is_staff`, `is_active`, `date_joined`) VALUES
 (1, 'pbkdf2_sha256$600000$M66fTKcEio8I7A0FnwL3iQ$FqqJYwx7A2ldycg9r0QHgaTNQ2j822thmxlkb7pFZ3A=', NULL, 1, 'anaan', '', '', 'anaantoniocova@gmail.com', 1, 1, '2026-02-19 21:52:01.723340'),
 (2, 'pbkdf2_sha256$600000$PSrFFpxyHRESxNvh8jTkeU$SdMX6kU0dxDGkBe7VHyCVa19g1tHlbm8BCr1xJTNp9M=', NULL, 1, 'anaana', '', '', 'anaantoniocova@gmail.com', 1, 1, '2026-02-19 21:52:42.688933'),
-(3, 'pbkdf2_sha256$600000$3s9H2xKh8guhdSxedHz5yo$cGUeFZFllZ68Gx+l6XkTejlsIx7aRoFvLF1PjEJ2kho=', '2026-02-19 22:07:22.787363', 1, 'anita', '', '', 'anaantoniocova@gmail.com', 1, 1, '2026-02-19 22:06:33.700265');
+(3, 'pbkdf2_sha256$600000$3s9H2xKh8guhdSxedHz5yo$cGUeFZFllZ68Gx+l6XkTejlsIx7aRoFvLF1PjEJ2kho=', '2026-02-19 22:07:22.787363', 1, 'anita', '', '', 'anaantoniocova@gmail.com', 1, 1, '2026-02-19 22:06:33.700265'),
+(4, 'pbkdf2_sha256$600000$b9tiZnJ70tfMYNWtEiDiVQ$FpNzgC37oe3U5GnCxvIAhuws2z/8sQlbnsCxq0MM7bc=', '2026-03-18 19:11:02.037073', 1, 'hilda', '', '', 'anaantoniocova@gmail.com', 1, 1, '2026-03-18 19:02:33.919325'),
+(5, 'pbkdf2_sha256$600000$2HWwwvsMyI4hDp5puR9SnG$O0xazrB+wEyVYn7BHK6QDo16mLQD+M7vViePau1KLJM=', '2026-03-18 20:21:40.748428', 1, 'MariaT', '', '', 'anaantoniocova@gmail.com', 1, 1, '2026-03-18 19:12:39.502480'),
+(6, 'pbkdf2_sha256$600000$5GJfvA8LBCGGJwIBofXzRD$U/WFzg0RBAKtl9Y8HGjBpJrNsgzxKSDbZk5drbJUzhk=', '2026-03-18 20:21:19.575153', 1, 'gerente', '', '', 'anaantoniocova@gmial.com', 1, 1, '2026-03-18 19:13:15.063295');
 
 -- --------------------------------------------------------
 
@@ -175,15 +246,25 @@ CREATE TABLE `cita` (
   `condicion_pelo` varchar(100) DEFAULT NULL,
   `condicion_piel` varchar(100) DEFAULT NULL,
   `estado_cita` int(11) NOT NULL,
-  `mascota` int(11) NOT NULL
+  `mascota` int(11) NOT NULL,
+  `creada_desde_app` tinyint(1) NOT NULL DEFAULT 0,
+  `empleado` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `cita`
 --
 
-INSERT INTO `cita` (`clave`, `fecha`, `hora`, `observaciones`, `condicion_pelo`, `condicion_piel`, `estado_cita`, `mascota`) VALUES
-(1, '2026-03-20', '05:00:00', 'un poco agresivo cuidar eso', 'Corto (seco)', 'ninguna', 3, 1);
+INSERT INTO `cita` (`clave`, `fecha`, `hora`, `observaciones`, `condicion_pelo`, `condicion_piel`, `estado_cita`, `mascota`, `creada_desde_app`, `empleado`) VALUES
+(1, '2026-03-20', '05:00:00', 'un poco agresivo cuidar eso, mostro melestias al momento del recorte de uñas\n', 'Corto (seco)', 'ninguna', 5, 1, 0, NULL),
+(2, '2026-03-20', '03:00:00', 'Se asusta con la aspiradora', 'Corto (seco)', 'ninguna', 1, 2, 0, NULL),
+(3, '2026-03-25', '05:00:00', 'Macota timida cuidado al tratar con ella', 'Corto (seco)', 'ninguna', 3, 3, 0, NULL),
+(4, '2026-03-26', '06:30:00', 'Tiende a morder, El dueno autoriza usar bozal', 'Corto (seco)', 'ninguna', 4, 4, 0, NULL),
+(5, '2026-04-02', '02:30:00', 'Mascota Timida ', 'Normal ', 'Tendencia a ser seca', 5, 3, 0, 5),
+(6, '2026-04-02', '05:30:00', 'Mascota Timida ', 'Normal ', 'Seco ', 2, 3, 0, 5),
+(7, '2026-04-04', '03:30:00', 'ninguna ', 'ninguna ', 'ninguna', 5, 4, 0, 5),
+(8, '2026-04-03', '01:30:00', 'ninguna', 'ninguna', 'ninguna', 2, 4, 0, 5),
+(9, '2026-04-03', '02:10:00', 'ninguna', 'ninguna', 'ninguna', 2, 3, 0, 5);
 
 -- --------------------------------------------------------
 
@@ -222,6 +303,25 @@ CREATE TABLE `detalle_cita` (
   `precioAplicado` decimal(8,2) NOT NULL,
   `empleado` int(11) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Volcado de datos para la tabla `detalle_cita`
+--
+
+INSERT INTO `detalle_cita` (`servicio`, `cita`, `precioAplicado`, `empleado`) VALUES
+(1, 2, 250.00, 5),
+(1, 4, 250.00, 5),
+(3, 4, 300.00, 5),
+(3, 6, 600.00, 5),
+(6, 5, 240.00, 5),
+(6, 8, 120.00, 5),
+(7, 9, 200.00, 5),
+(8, 7, 400.00, 5),
+(8, 9, 800.00, 5),
+(12, 2, 600.00, 5),
+(12, 3, 1200.00, 5),
+(12, 7, 600.00, 5),
+(12, 8, 600.00, 5);
 
 -- --------------------------------------------------------
 
@@ -262,6 +362,23 @@ INSERT INTO `django_content_type` (`id`, `app_label`, `model`) VALUES
 (2, 'auth', 'permission'),
 (4, 'auth', 'user'),
 (5, 'contenttypes', 'contenttype'),
+(7, 'core', 'area'),
+(8, 'core', 'cita'),
+(9, 'core', 'cliente'),
+(23, 'core', 'detallecita'),
+(10, 'core', 'empleado'),
+(11, 'core', 'estadocita'),
+(12, 'core', 'estadocliente'),
+(13, 'core', 'estadomascota'),
+(22, 'core', 'mascota'),
+(21, 'core', 'pago'),
+(20, 'core', 'puesto'),
+(19, 'core', 'raza'),
+(14, 'core', 'servicio'),
+(15, 'core', 'tamano'),
+(18, 'core', 'telefonocliente'),
+(17, 'core', 'telefonoempleado'),
+(16, 'core', 'tipopago'),
 (6, 'sessions', 'session');
 
 -- --------------------------------------------------------
@@ -299,7 +416,11 @@ INSERT INTO `django_migrations` (`id`, `app`, `name`, `applied`) VALUES
 (15, 'auth', '0010_alter_group_name_max_length', '2026-02-19 21:49:17.258601'),
 (16, 'auth', '0011_update_proxy_permissions', '2026-02-19 21:49:17.267005'),
 (17, 'auth', '0012_alter_user_first_name_max_length', '2026-02-19 21:49:17.276458'),
-(18, 'sessions', '0001_initial', '2026-02-19 21:49:17.283693');
+(18, 'sessions', '0001_initial', '2026-02-19 21:49:17.283693'),
+(19, 'core', '0001_initial', '2026-03-18 19:09:00.531784'),
+(20, 'core', '0002_alter_empleado_options', '2026-03-18 19:09:00.538863'),
+(21, 'core', '0003_cita_empleado', '2026-03-18 19:09:00.572155'),
+(22, 'core', '0004_cita_creada_desde_app', '2026-03-18 19:09:57.420641');
 
 -- --------------------------------------------------------
 
@@ -319,7 +440,9 @@ CREATE TABLE `django_session` (
 
 INSERT INTO `django_session` (`session_key`, `session_data`, `expire_date`) VALUES
 ('65gl40gcbkmn2u2aaxqe6me2vhc3zvgm', '.eJxVjEEOwiAQRe_C2hBgKLQu3XsGMjOAVA0kpV0Z765NutDtf-_9lwi4rSVsPS1hjuIsQJx-N0J-pLqDeMd6a5JbXZeZ5K7Ig3Z5bTE9L4f7d1Cwl289odfZaIfgLA9GTZQSEqNRlgyjo5FIocnAI4B21vtIQGqIJvuoPYv3B-6YOD4:1vtCB8:7c9vVsRhSw2Bt56ez6GkKU7toOb9yCDxgHunuWNVgq0', '2026-03-05 22:07:22.792521'),
-('8nm5b2ubk2wgr0ee9p2yhge49kmv5atu', 'eyJlbXBsZWFkb19pZCI6MSwiZW1wbGVhZG9fbm9tYnJlIjoiTWFyaWEifQ:1w13xq:jKH5g6CZSIZ0RWsvtO0BxJJfO8_Lqst9wW37j6JpVqA', '2026-03-27 07:58:10.906188'),
+('8o7ghbavks155ege0y2tv9vdqyx854ye', '.eJyrVkrNLchJTUzJj89MUbIy1EHw8_Jzk4pSlayUfBOLMhMVfPILUquUkOQTi1ITgbJBqcmpBcmZ-XmZxSWJyPIFpanFJfn4VBTl5wClE1NyM_OUagFFdzEj:1w975i:j9difuRSNewDsWUNts0MCSkgl-2bZAoa3V7-mUavyPw', '2026-04-18 12:55:34.139469'),
+('hpen11a6s9g2ggumdsyi3xt2gsi4h3so', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1w354v:46KKOt-b-DyRu0jg0S66-p9uKWAqqvaVLciqyMqbtHQ', '2026-04-01 21:33:49.283105'),
+('p7e9ih9yogr6yx8s7zuxqnshl5xc9wlh', '.eJyrVkrNLchJTUzJj89MUbIy1UHw8_Jzk4pSlayUPDJzUhIVXFIVfFLz85SQVCQWpSYC5V2LSzJzMotLEhU03Ivy83NTizSRVRWUphaX5KOo88ssS81RMERWVZSfA1SSClOiVAsAKeU1wg:1w5Btf:lNVTTGwpUFn-5g5uldv92D-qo1HaCbEDqb5IoeuSHUU', '2026-04-07 17:14:55.985005'),
 ('ris9kokvf7uedun4xjkeeb5syrl5fdnn', 'eyJlbXBsZWFkb19pZCI6MywiZW1wbGVhZG9fbm9tYnJlIjoiQW5hIn0:1w0VnR:0b1fusYFXiXeKSBtQ_ijDQUxu7N5f1l6jURsmcXIKgo', '2026-03-25 19:29:09.669560'),
 ('uw7tdjyyp7ittbltzdpk8szd4ksix9yo', 'eyJlbXBsZWFkb19pZCI6MSwiZW1wbGVhZG9fbm9tYnJlIjoiTWFyaWEifQ:1vx9bk:JbS8qcwwMAjOqJ4pfWlVmE0SkVk5kaB_vOXy8o_Q0uk', '2026-03-16 12:11:12.037738');
 
@@ -423,6 +546,7 @@ INSERT INTO `estado_mascota` (`clave`, `nombre`, `descripcion`) VALUES
 CREATE TABLE `mascota` (
   `clave` int(11) NOT NULL,
   `nombre` varchar(50) NOT NULL,
+  `sexo` varchar(30) NOT NULL,
   `fechaNac` date DEFAULT NULL,
   `peso` decimal(5,2) DEFAULT NULL,
   `observaciones` text DEFAULT NULL,
@@ -435,8 +559,11 @@ CREATE TABLE `mascota` (
 -- Volcado de datos para la tabla `mascota`
 --
 
-INSERT INTO `mascota` (`clave`, `nombre`, `fechaNac`, `peso`, `observaciones`, `estado_mascota`, `cliente`, `raza`) VALUES
-(1, 'Toby', '2018-12-12', 3.50, 'Muerde y ladra sin control (tener cuidado)', 1, 8, 1);
+INSERT INTO `mascota` (`clave`, `nombre`, `sexo`, `fechaNac`, `peso`, `observaciones`, `estado_mascota`, `cliente`, `raza`) VALUES
+(1, 'Toby', '', '2018-12-12', 3.50, 'Muerde y ladra sin control (tener cuidado)', 1, 8, 1),
+(2, 'Sofia', '', '2024-01-12', 0.08, 'El animla es bastante timido favor de tratarlo bonito', 1, 6, 13),
+(3, 'Lily', '', '2016-02-10', 5.23, 'Cabello crespo con tendencia a nudos', 1, 5, 16),
+(4, 'Jack', '', '2020-10-16', 3.50, 'Agresivo', 1, 5, 8);
 
 -- --------------------------------------------------------
 
@@ -457,7 +584,10 @@ CREATE TABLE `pago` (
 --
 
 INSERT INTO `pago` (`clave`, `fecha_Pago`, `Monto_total`, `tipo_pago`, `cita`) VALUES
-(1, '2026-03-10 19:23:48', 500.00, 1, 1);
+(1, '2026-03-10 19:23:48', 500.00, 1, 1),
+(2, '2026-03-25 20:09:02', 850.00, 1, 2),
+(3, '2026-03-25 20:18:39', 1200.00, 2, 3),
+(4, '2026-03-26 16:41:18', 550.00, 1, 4);
 
 -- --------------------------------------------------------
 
@@ -712,7 +842,8 @@ ALTER TABLE `auth_user_user_permissions`
 ALTER TABLE `cita`
   ADD PRIMARY KEY (`clave`),
   ADD KEY `fk_cita_estado` (`estado_cita`),
-  ADD KEY `fk_cita_mascota` (`mascota`);
+  ADD KEY `fk_cita_mascota` (`mascota`),
+  ADD KEY `cita_empleado_76b80503_fk_empleado_clave` (`empleado`);
 
 --
 -- Indices de la tabla `cliente`
@@ -878,13 +1009,13 @@ ALTER TABLE `auth_group_permissions`
 -- AUTO_INCREMENT de la tabla `auth_permission`
 --
 ALTER TABLE `auth_permission`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=25;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=93;
 
 --
 -- AUTO_INCREMENT de la tabla `auth_user`
 --
 ALTER TABLE `auth_user`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT de la tabla `auth_user_groups`
@@ -902,7 +1033,7 @@ ALTER TABLE `auth_user_user_permissions`
 -- AUTO_INCREMENT de la tabla `cita`
 --
 ALTER TABLE `cita`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- AUTO_INCREMENT de la tabla `cliente`
@@ -920,13 +1051,13 @@ ALTER TABLE `django_admin_log`
 -- AUTO_INCREMENT de la tabla `django_content_type`
 --
 ALTER TABLE `django_content_type`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=24;
 
 --
 -- AUTO_INCREMENT de la tabla `django_migrations`
 --
 ALTER TABLE `django_migrations`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=19;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=23;
 
 --
 -- AUTO_INCREMENT de la tabla `empleado`
@@ -956,13 +1087,13 @@ ALTER TABLE `estado_mascota`
 -- AUTO_INCREMENT de la tabla `mascota`
 --
 ALTER TABLE `mascota`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT de la tabla `pago`
 --
 ALTER TABLE `pago`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT de la tabla `puesto`
@@ -1041,6 +1172,7 @@ ALTER TABLE `auth_user_user_permissions`
 -- Filtros para la tabla `cita`
 --
 ALTER TABLE `cita`
+  ADD CONSTRAINT `cita_empleado_76b80503_fk_empleado_clave` FOREIGN KEY (`empleado`) REFERENCES `empleado` (`clave`),
   ADD CONSTRAINT `fk_cita_estado` FOREIGN KEY (`estado_cita`) REFERENCES `estado_cita` (`clave`) ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_cita_mascota` FOREIGN KEY (`mascota`) REFERENCES `mascota` (`clave`) ON DELETE CASCADE ON UPDATE CASCADE;
 
