@@ -560,8 +560,23 @@ def api_citas(request):
                     )
                     total += precio
 
+            # Enviar correo de confirmación al cliente (solo si no viene de app)
+            correo_enviado = False
+            if not desde_app:
+                # Re-fetch con select_related para asegurar que cliente.correo esté cargado
+                try:
+                    cita_fresca = Cita.objects.select_related(
+                        'mascota__cliente', 'mascota__raza', 'estado_cita', 'empleado'
+                    ).get(clave=cita.clave)
+                    correo_enviado = _enviar_correo_cita(cita_fresca)
+                except Exception as email_err:
+                    print(f"[Email] Error al obtener cita fresca: {email_err}")
+                    correo_enviado = _enviar_correo_cita(cita)
+
             msg = "Cita creada. Pendiente de aprobación del administrador." if desde_app else "Cita creada."
-            return JsonResponse({"ok": True, "clave": cita.clave, "total": total, "mensaje": msg})
+            if correo_enviado:
+                msg += " Correo de confirmación enviado al cliente."
+            return JsonResponse({"ok": True, "clave": cita.clave, "total": total, "mensaje": msg, "correo_enviado": correo_enviado})
 
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
@@ -1253,3 +1268,372 @@ def api_estilista_notificaciones(request):
         })
 
     return JsonResponse({"ok": True, "notificaciones": citas_nuevas, "total": len(citas_nuevas)})
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ENVÍO DE CORREO — CONFIRMACIÓN DE CITA
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def _enviar_correo_cita(cita):
+    """
+    Envía correo HTML de confirmación al cliente cuando se crea una cita.
+    Funciona desde Admin (recepcionista) y Gerencia.
+    """
+    try:
+        from django.core.mail import EmailMultiAlternatives
+        from django.conf import settings
+
+        # Forzar reload del cliente desde BD para evitar cache de Django
+        cliente = Cliente.objects.get(clave=cita.mascota.cliente_id)
+        correo_destino = cliente.correo
+        print(f"[Email] Cliente: {cliente.nombre} | correo_destino={repr(correo_destino)}")
+        if not correo_destino or not correo_destino.strip():
+            print(f"[Email] SKIP: cliente sin correo registrado (clave={cliente.clave})")
+            return False
+
+        detalles = DetalleCita.objects.filter(cita=cita).select_related('servicio', 'empleado')
+        total = sum(float(d.precioaplicado) for d in detalles)
+        estilista_obj = detalles.first()
+        estilista_str = (
+            f"{estilista_obj.empleado.nombre} {estilista_obj.empleado.primerapel}"
+            if estilista_obj else "Por asignar"
+        )
+
+        # ── Filas de servicios para la tabla HTML ──
+        filas_html = ""
+        for d in detalles:
+            filas_html += f"""
+            <tr>
+              <td style="padding:10px 16px;border-bottom:1px solid #f0e8ff;font-size:14px;color:#333;">{d.servicio.nombre}</td>
+              <td style="padding:10px 16px;border-bottom:1px solid #f0e8ff;font-size:14px;color:#6c3fc5;font-weight:700;text-align:right;">${float(d.precioaplicado):,.2f}</td>
+            </tr>"""
+
+        obs_block = ""
+        if cita.observaciones:
+            obs_block = f"""
+            <div style="background:#f9f5ff;border-left:4px solid #9b59b6;border-radius:6px;padding:14px 18px;margin-top:18px;">
+              <p style="margin:0;font-size:13px;color:#555;">📝 <strong>Observaciones:</strong> {cita.observaciones}</p>
+            </div>"""
+
+        # ── Mes en español ──
+        MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"]
+        fecha_bonita = f"{cita.fecha.day} de {MESES[cita.fecha.month-1]} de {cita.fecha.year}"
+
+        html_body = f"""<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Confirmación de Cita</title></head>
+<body style="margin:0;padding:0;background:#f4f0fb;font-family:'Segoe UI',Arial,sans-serif;">
+
+  <!-- WRAPPER -->
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f0fb;padding:40px 0;">
+    <tr><td align="center">
+
+      <!-- CARD -->
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 4px 24px rgba(108,63,197,.15);">
+
+        <!-- HEADER -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#6c3fc5 0%,#9b59b6 100%);padding:36px 40px;text-align:center;">
+            <div style="font-size:48px;margin-bottom:10px;">🐾</div>
+            <h1 style="margin:0;color:#ffffff;font-size:26px;font-weight:800;letter-spacing:-0.5px;">Estética Canina</h1>
+            <p style="margin:8px 0 0;color:rgba(255,255,255,.8);font-size:14px;">Confirmación de tu cita</p>
+          </td>
+        </tr>
+
+        <!-- GREETING -->
+        <tr>
+          <td style="padding:32px 40px 0;">
+            <p style="margin:0;font-size:20px;font-weight:700;color:#2d1a4e;">¡Hola, {cliente.nombre} {cliente.primerapel}! 👋</p>
+            <p style="margin:10px 0 0;font-size:15px;color:#666;line-height:1.6;">
+              Tu cita ha sido registrada exitosamente. A continuación encontrarás todos los detalles.
+            </p>
+          </td>
+        </tr>
+
+        <!-- BADGE CONFIRMADO -->
+        <tr>
+          <td style="padding:20px 40px 0;">
+            <div style="display:inline-block;background:#e8f5e9;border:1.5px solid #4caf50;border-radius:50px;padding:8px 20px;">
+              <span style="color:#2e7d32;font-weight:700;font-size:13px;">✅ CITA CONFIRMADA</span>
+            </div>
+          </td>
+        </tr>
+
+        <!-- DETALLES CARD -->
+        <tr>
+          <td style="padding:24px 40px;">
+            <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f5ff;border-radius:14px;overflow:hidden;border:1px solid #e8d8ff;">
+
+              <!-- FECHA Y HORA -->
+              <tr>
+                <td style="padding:0;">
+                  <table width="100%" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td width="50%" style="padding:18px 20px;border-bottom:1px solid #e8d8ff;border-right:1px solid #e8d8ff;">
+                        <p style="margin:0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#9b59b6;">📅 Fecha</p>
+                        <p style="margin:6px 0 0;font-size:16px;font-weight:700;color:#2d1a4e;">{fecha_bonita}</p>
+                      </td>
+                      <td width="50%" style="padding:18px 20px;border-bottom:1px solid #e8d8ff;">
+                        <p style="margin:0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#9b59b6;">🕐 Hora</p>
+                        <p style="margin:6px 0 0;font-size:16px;font-weight:700;color:#2d1a4e;">{str(cita.hora)[:5]} hrs</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td width="50%" style="padding:18px 20px;border-right:1px solid #e8d8ff;">
+                        <p style="margin:0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#9b59b6;">🐕 Mascota</p>
+                        <p style="margin:6px 0 0;font-size:16px;font-weight:700;color:#2d1a4e;">{cita.mascota.nombre}</p>
+                        <p style="margin:3px 0 0;font-size:12px;color:#888;">{cita.mascota.raza.nombre}</p>
+                      </td>
+                      <td width="50%" style="padding:18px 20px;">
+                        <p style="margin:0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#9b59b6;">👤 Estilista</p>
+                        <p style="margin:6px 0 0;font-size:16px;font-weight:700;color:#2d1a4e;">{estilista_str}</p>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- SERVICIOS -->
+        <tr>
+          <td style="padding:0 40px 24px;">
+            <p style="margin:0 0 12px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#9b59b6;">✂️ Servicios</p>
+            <table width="100%" cellpadding="0" cellspacing="0" style="border-radius:10px;overflow:hidden;border:1px solid #e8d8ff;">
+              <thead>
+                <tr style="background:#6c3fc5;">
+                  <th style="padding:10px 16px;text-align:left;font-size:12px;color:#fff;font-weight:700;text-transform:uppercase;letter-spacing:.5px;">Servicio</th>
+                  <th style="padding:10px 16px;text-align:right;font-size:12px;color:#fff;font-weight:700;text-transform:uppercase;letter-spacing:.5px;">Precio</th>
+                </tr>
+              </thead>
+              <tbody>{filas_html}
+                <tr style="background:#f9f5ff;">
+                  <td style="padding:12px 16px;font-size:15px;font-weight:800;color:#2d1a4e;">💰 Total</td>
+                  <td style="padding:12px 16px;font-size:18px;font-weight:800;color:#6c3fc5;text-align:right;">${total:,.2f} MXN</td>
+                </tr>
+              </tbody>
+            </table>
+            {obs_block}
+          </td>
+        </tr>
+
+        <!-- AVISO -->
+        <tr>
+          <td style="padding:0 40px 28px;">
+            <div style="background:#fff8e1;border-radius:10px;padding:16px 20px;border-left:4px solid #f6c23e;">
+              <p style="margin:0;font-size:13px;color:#795548;line-height:1.6;">
+                ⏰ <strong>Recuerda llegar 5 minutos antes</strong> de tu cita.<br>
+                Si necesitas reprogramar o cancelar, contáctanos con anticipación.
+              </p>
+            </div>
+          </td>
+        </tr>
+
+        <!-- FOOTER -->
+        <tr>
+          <td style="background:linear-gradient(135deg,#6c3fc5 0%,#9b59b6 100%);padding:28px 40px;text-align:center;">
+            <p style="margin:0;color:rgba(255,255,255,.9);font-size:15px;font-weight:600;">¡Gracias por confiar en nosotros! 🐾❤️</p>
+            <p style="margin:8px 0 0;color:rgba(255,255,255,.65);font-size:12px;">
+              Este correo fue enviado automáticamente por Estética Canina.<br>
+              caninaestetica787@gmail.com
+            </p>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+
+</body>
+</html>"""
+
+        # Texto plano de respaldo
+        texto_plano = (
+            f"Confirmacion de Cita - Estetica Canina\n\n"
+            f"Hola {cliente.nombre} {cliente.primerapel},\n\n"
+            f"Tu cita ha sido registrada.\n\n"
+            f"Fecha:    {fecha_bonita}\n"
+            f"Hora:     {str(cita.hora)[:5]} hrs\n"
+            f"Mascota:  {cita.mascota.nombre}\n"
+            f"Estilista:{estilista_str}\n"
+            f"Total:    ${total:,.2f} MXN\n\n"
+            f"Por favor llega 5 minutos antes.\n\n"
+            f"-- Estetica Canina"
+        )
+
+        asunto = f"Confirmacion de tu cita - Estetica Canina"
+        msg = EmailMultiAlternatives(
+            subject=asunto,
+            body=texto_plano,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[correo_destino.strip()],
+        )
+        msg.attach_alternative(html_body, "text/html")
+        msg.send()
+        return True
+
+    except Exception as ex:
+        import traceback
+        print(f"[Email Error] {ex}")
+        traceback.print_exc()
+        return False
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# API SERVICIOS — CRUD COMPLETO (para Gerencia)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@csrf_exempt
+def api_ger_servicios(request):
+    if request.method == 'GET':
+        data = [{
+            'clave': s.clave, 'nombre': s.nombre,
+            'precio': str(s.precio), 'descripcion': s.descripcion or '',
+        } for s in Servicio.objects.all().order_by('nombre')]
+        return JsonResponse({'ok': True, 'data': data})
+    elif request.method == 'POST':
+        try:
+            body = json.loads(request.body)
+            s = Servicio.objects.create(
+                nombre=body['nombre'],
+                precio=body['precio'],
+                descripcion=body.get('descripcion', ''),
+            )
+            return JsonResponse({'ok': True, 'clave': s.clave})
+        except Exception as e:
+            return JsonResponse({'ok': False, 'error': str(e)})
+    return JsonResponse({'ok': False})
+
+
+@csrf_exempt
+def api_ger_servicio_detalle(request, pk):
+    s = get_object_or_404(Servicio, clave=pk)
+    if request.method == 'PUT':
+        try:
+            body = json.loads(request.body)
+            s.nombre = body['nombre']
+            s.precio = body['precio']
+            s.descripcion = body.get('descripcion', '')
+            s.save()
+            return JsonResponse({'ok': True})
+        except Exception as e:
+            return JsonResponse({'ok': False, 'error': str(e)})
+    elif request.method == 'DELETE':
+        try:
+            s.delete()
+            return JsonResponse({'ok': True})
+        except Exception as e:
+            return JsonResponse({'ok': False, 'error': str(e)})
+    return JsonResponse({'ok': False})
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# API CITA CON CORREO — Sobrescribe api_citas para enviar email al crear
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@csrf_exempt
+def api_crear_cita_con_correo(request):
+    """
+    POST /api/admin/citas/ — Crea cita (admin/gerencia) y envía correo al cliente.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'ok': False, 'error': 'Solo POST'})
+    try:
+        body = json.loads(request.body)
+        fecha = body['fecha']
+        hora = body['hora']
+        mascota = get_object_or_404(Mascota, clave=body['mascota_id'])
+        tamano_clave = mascota.raza.tamano.clave
+
+        hora_dt = datetime.strptime(hora, '%H:%M')
+        hora_min = (hora_dt - timedelta(minutes=30)).strftime('%H:%M:%S')
+        hora_max = (hora_dt + timedelta(minutes=30)).strftime('%H:%M:%S')
+
+        conflicto = Cita.objects.filter(
+            fecha=fecha, hora__gte=hora_min, hora__lte=hora_max,
+        ).exclude(estado_cita__nombre__in=['Cancelada', 'No asistio'])
+        if conflicto.exists():
+            return JsonResponse({'ok': False, 'error': 'Ya existe una cita en ese horario (±30 min).'})
+
+        estado_obj = get_object_or_404(EstadoCita, clave=body.get('estado_id', 1))
+        empleado_id = body.get('empleado_id')
+        empleado_obj = get_object_or_404(Empleado, clave=empleado_id) if empleado_id else None
+
+        cita = Cita.objects.create(
+            fecha=fecha, hora=hora,
+            observaciones=body.get('observaciones', ''),
+            condicion_pelo=body.get('condicion_pelo', ''),
+            condicion_piel=body.get('condicion_piel', ''),
+            mascota=mascota,
+            estado_cita=estado_obj,
+            empleado=empleado_obj,
+            creada_desde_app=False,
+        )
+
+        servicios_data = body.get('servicios', [])
+        total = 0
+        for s in servicios_data:
+            servicio = get_object_or_404(Servicio, clave=s['servicio_id'])
+            emp = get_object_or_404(Empleado, clave=s['empleado_id']) if 'empleado_id' in s else empleado_obj
+            if emp:
+                precio = _calcular_precio(servicio.precio, tamano_clave)
+                DetalleCita.objects.create(servicio=servicio, cita=cita, empleado=emp, precioaplicado=precio)
+                total += precio
+
+        # Enviar correo al cliente — re-fetch con select_related completo
+        try:
+            cita_fresca = Cita.objects.select_related(
+                'mascota__cliente', 'mascota__raza', 'estado_cita', 'empleado'
+            ).get(clave=cita.clave)
+            correo_enviado = _enviar_correo_cita(cita_fresca)
+        except Exception as email_err:
+            print(f"[Email] Error al obtener cita fresca: {email_err}")
+            correo_enviado = _enviar_correo_cita(cita)
+        return JsonResponse({
+            'ok': True, 'clave': cita.clave, 'total': total,
+            'correo_enviado': correo_enviado,
+            'mensaje': 'Cita creada' + (' y correo enviado al cliente.' if correo_enviado else '. (Sin correo registrado)')
+        })
+    except Exception as e:
+        return JsonResponse({'ok': False, 'error': str(e)})
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# API HORARIO LABORAL (configuración simple en sesión/JSON)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+import os
+
+HORARIO_FILE = os.path.join(os.path.dirname(__file__), 'horario_config.json')
+
+def _get_horario():
+    default = {'lunes': {'activo': True, 'inicio': '09:00', 'fin': '18:00'},
+               'martes': {'activo': True, 'inicio': '09:00', 'fin': '18:00'},
+               'miercoles': {'activo': True, 'inicio': '09:00', 'fin': '18:00'},
+               'jueves': {'activo': True, 'inicio': '09:00', 'fin': '18:00'},
+               'viernes': {'activo': True, 'inicio': '09:00', 'fin': '18:00'},
+               'sabado': {'activo': True, 'inicio': '09:00', 'fin': '15:00'},
+               'domingo': {'activo': False, 'inicio': '10:00', 'fin': '14:00'}}
+    try:
+        if os.path.exists(HORARIO_FILE):
+            with open(HORARIO_FILE) as f:
+                return json.load(f)
+    except:
+        pass
+    return default
+
+@csrf_exempt
+def api_horario(request):
+    if request.method == 'GET':
+        return JsonResponse({'ok': True, 'horario': _get_horario()})
+    elif request.method == 'POST':
+        try:
+            body = json.loads(request.body)
+            with open(HORARIO_FILE, 'w') as f:
+                json.dump(body, f)
+            return JsonResponse({'ok': True})
+        except Exception as e:
+            return JsonResponse({'ok': False, 'error': str(e)})
+    return JsonResponse({'ok': False})

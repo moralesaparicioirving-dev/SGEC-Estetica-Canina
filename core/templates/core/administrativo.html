@@ -1167,7 +1167,19 @@ async function guardarCita(){
   const r=pk?await apiFetch('/api/citas/'+pk,{method:'PUT',body}):await apiFetch('/api/citas',{method:'POST',body});
   if(r.ok){
     cerrarModal('modalCita');
-    showToast((pk?'Cita actualizada':'Cita creada')+' ✓ Total: $'+parseFloat(r.total||0).toFixed(2),'success');
+    let msgCita = pk ? 'Cita actualizada' : 'Cita creada';
+    msgCita += ' ✓ Total: $' + parseFloat(r.total||0).toFixed(2);
+    if (!pk) {
+      if (r.correo_enviado === true) {
+        msgCita += ' 📧 Correo enviado al cliente';
+        showToast(msgCita, 'success');
+      } else {
+        showToast(msgCita, 'success');
+        showToast('⚠️ El cliente no tiene correo registrado, no se envió confirmación', 'error');
+      }
+    } else {
+      showToast(msgCita, 'success');
+    }
     await cargarCatalogos();cargarCitas();
   } else showToast(r.error||'Error al guardar','error');
 }

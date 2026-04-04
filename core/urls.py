@@ -87,4 +87,27 @@ urlpatterns = [
          views.api_estilista_actualizar_mascota, name='api_estilista_actualizar_mascota'),
     path('api/estilista/mascotas/<int:pk>',
          views.api_estilista_actualizar_mascota, name='api_estilista_actualizar_mascota_ns'),
+
+    # ── API SERVICIOS CRUD (Gerencia) ──────────────────────────────────────────
+    path('api/gerencia/servicios/',          views.api_ger_servicios,        name='api_ger_servicios'),
+    path('api/gerencia/servicios',           views.api_ger_servicios,        name='api_ger_servicios_ns'),
+    path('api/gerencia/servicios/<int:pk>/', views.api_ger_servicio_detalle, name='api_ger_servicio_detalle'),
+    path('api/gerencia/servicios/<int:pk>',  views.api_ger_servicio_detalle, name='api_ger_servicio_detalle_ns'),
+
+    # ── API CITA CON CORREO ────────────────────────────────────────────────────
+    path('api/admin/citas/',  views.api_crear_cita_con_correo, name='api_crear_cita_con_correo'),
+    path('api/admin/citas',   views.api_crear_cita_con_correo, name='api_crear_cita_con_correo_ns'),
+
+    # ── API HORARIO LABORAL ────────────────────────────────────────────────────
+    path('api/gerencia/horario/',  views.api_horario, name='api_horario'),
+    path('api/gerencia/horario',   views.api_horario, name='api_horario_ns'),
+
+    # ── API CLIENTES / MASCOTAS CRUD (Gerencia) ────────────────────────────────
+    path('api/gerencia/clientes/',          views.api_clientes,        name='api_ger_clientes'),
+    path('api/gerencia/clientes/<int:pk>/', views.api_cliente_detalle, name='api_ger_cliente_detalle'),
+    path('api/gerencia/mascotas/',          views.api_mascotas,        name='api_ger_mascotas'),
+    path('api/gerencia/mascotas/<int:pk>/', views.api_mascota_detalle, name='api_ger_mascota_detalle'),
+    path('api/gerencia/citas/',             views.api_citas,           name='api_ger_citas'),
+    path('api/gerencia/citas/<int:pk>/',    views.api_cita_detalle,    name='api_ger_cita_detalle'),
+    path('api/gerencia/citas/<int:pk>/estado/', views.api_actualizar_estado_cita, name='api_ger_estado_cita'),
 ]
