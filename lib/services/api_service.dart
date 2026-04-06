@@ -1,16 +1,15 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart'; // ¡Agregado para leer el ID o Token!
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  // ATENCIÓN AQUÍ: Esta es la dirección del servidor de tu compañera.
+  // Dirección IP del servidor Django
   static const String baseUrl = 'http://192.168.0.9:8000/api';
-  
-  // --- 1. Función para el Login ---
+
+  // --- 1. LOGIN TRABAJADOR (Restaurado a versión original) ---
   Future<Map<String, dynamic>> iniciarSesion(String usuario, String password) async {
     try {
       final url = Uri.parse('$baseUrl/login/');
-      
       final respuesta = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
@@ -19,136 +18,276 @@ class ApiService {
           "password": password
         }),
       );
-
       if (respuesta.statusCode == 200) {
         return jsonDecode(respuesta.body);
       } else {
         return {'error': 'Usuario o contraseña incorrectos'};
       }
     } catch (e) {
-      return {'error': 'No se pudo conectar con el servidor. Revisa tu conexión.'};
+      return {'error': 'Error de conexión'};
     }
   }
 
-  // --- 2. Función para obtener las citas ---
-  Future<List<dynamic>> obtenerCitas() async {
-    try {
-      final url = Uri.parse('$baseUrl/citas');
-      final respuesta = await http.get(url);
-
-      if (respuesta.statusCode == 200) {
-        final datos = jsonDecode(respuesta.body);
-        return datos['data'] ?? [];
-      } else {
-        return [];
-      }
-    } catch (e) {
-      print('Error al obtener citas: $e');
-      return [];
-    }
-  }
-
-  // --- 3. Función para Completar el Servicio ---
-  Future<bool> completarServicio(int idCita) async {
-    try {
-      final url = Uri.parse('$baseUrl/actualizar_estado_cita/$idCita/'); 
-      
-      final respuesta = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          "estado_id": 3 
-        }),
-      );
-
-      if (respuesta.statusCode == 200) {
-        final datos = jsonDecode(respuesta.body);
-        return datos['ok'] == true;
-      }
-      return false;
-    } catch (e) {
-      print('Error al completar servicio: $e');
-      return false;
-    }
-  }
-
-  // --- 4. Función para el Login de Clientes ---
+  // --- 2. LOGIN CLIENTE (Restaurado a versión simple) ---
   Future<Map<String, dynamic>> loginCliente(String telefono) async {
     try {
       final url = Uri.parse('$baseUrl/login/cliente/');
+      final respuesta = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({"telefono": telefono}),
+      );
+
+      if (respuesta.statusCode == 200) {
+        return jsonDecode(respuesta.body);
+      } else {
+        return {'error': 'Teléfono no registrado'};
+      }
+    } catch (e) { 
+      return {'error': 'Error en el login'}; 
+    }
+  }
+
+  // --- 3. MASCOTAS (RF 1 & 2) ---
+  // --- 3. MASCOTAS (RF 1 & 2) ---
+Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    // Probamos con ambos nombres por si acaso
+    final clienteId = prefs.getString('cliente_id') 
+                   ?? prefs.getString('user_id') 
+                   ?? prefs.getInt('cliente_id')?.toString();
+                   
+    if (clienteId == null) return [];
+
+    // CAMBIO AQUÍ: Usamos cliente_id para que Django lo reconozca
+    final url = Uri.parse('$baseUrl/mascotas/?cliente_id=$clienteId');
+    
+    final respuesta = await http.get(url);
+    if (respuesta.statusCode == 200) {
+      final datos = jsonDecode(respuesta.body);
+      final lista = (datos is Map && datos.containsKey('data')) ? datos['data'] : (datos is List ? datos : []);
+      return List<Map<String, dynamic>>.from(lista);
+    }
+    return [];
+  } catch (e) { return []; }
+}
+
+  Future<bool> agregarMascota(String nombre, String raza, String edad, String sexo, String notas) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final clienteId = prefs.getString('cliente_id') ?? prefs.getInt('cliente_id')?.toString();
       
+      final url = Uri.parse('$baseUrl/mascotas/');
       final respuesta = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          "telefono": telefono
+          "nombre": nombre,
+          "raza_texto": raza,
+          "edad": edad,
+          "sexo": sexo,
+          "notas": notas,
+          "cliente": int.parse(clienteId!) // Vinculamos con el cliente
         }),
       );
+      return respuesta.statusCode == 201 || respuesta.statusCode == 200;
+    } catch (e) { return false; }
+  }
 
+  // --- 4. CITAS CLIENTE (RF 3 & 4) ---
+  Future<List<Map<String, dynamic>>> obtenerMisCitas() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final clienteId = prefs.getString('cliente_id') ?? prefs.getInt('cliente_id')?.toString();
+      
+      final url = Uri.parse('$baseUrl/citas/?cliente=$clienteId');
+      final respuesta = await http.get(url);
       if (respuesta.statusCode == 200) {
-        // Devuelve {"ok": true, "rol": "cliente", "cliente_id": ..., "nombre": ...}
-        return jsonDecode(respuesta.body); 
-      } else {
-        final errorData = jsonDecode(respuesta.body);
-        return {'error': errorData['error'] ?? 'Teléfono no registrado'};
+        final datos = jsonDecode(respuesta.body);
+        final lista = (datos is Map && datos.containsKey('data')) ? datos['data'] : (datos is List ? datos : []);
+        return List<Map<String, dynamic>>.from(lista);
       }
-    } catch (e) {
-      return {'error': 'No se pudo conectar con el servidor. Revisa tu conexión.'};
+      return [];
+    } catch (e) { return []; }
+  }
+
+  Future<Map<String, dynamic>> agendarCita(int mascotaId, int servicioId, String fecha, String hora, String notas) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final clienteId = prefs.getString('cliente_id') ?? prefs.getInt('cliente_id')?.toString();
+      
+      final url = Uri.parse('$baseUrl/citas/');
+      final respuesta = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          "cliente": int.parse(clienteId!),
+          "mascota": mascotaId,
+          "servicio": servicioId,
+          "fecha": fecha,
+          "hora": hora,
+          "notas_especiales": notas,
+          "estado": 1 // Estado inicial (Pendiente)
+        }),
+      );
+      if (respuesta.statusCode >= 200 && respuesta.statusCode < 300) {
+        return {"exito": true, "data": jsonDecode(respuesta.body)};
+      }
+      return {"exito": false, "error": "Error del servidor"};
+    } catch (e) { return {"exito": false, "error": "Error de conexión"}; }
+  }
+
+  // --- 5. HISTORIAL DE PAGOS (Recuperada para client_home_screen) ---
+  Future<List<Map<String, dynamic>>> obtenerHistorialPagos() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final clienteId = prefs.getString('cliente_id') ?? prefs.getInt('cliente_id')?.toString();
+      
+      final url = Uri.parse('$baseUrl/pagos/?cliente=$clienteId');
+      final respuesta = await http.get(
+        url, 
+        headers: {'Accept': 'application/json'}
+      );
+      
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        final lista = (datos is Map && datos.containsKey('data')) ? datos['data'] : (datos is List ? datos : []);
+        return List<Map<String, dynamic>>.from(lista);
+      }
+      return [];
+    } catch (e) { return []; }
+  }
+
+  // --- 6. GESTIÓN DEL TRABAJADOR (Corregida con ID) ---
+  Future<List<dynamic>> obtenerCitas() async {
+    try {
+      // Obtenemos el ID del trabajador que se guardó al hacer login
+      final prefs = await SharedPreferences.getInstance();
+      final empleadoId = prefs.getString('empleado_id') ?? prefs.getInt('id')?.toString();
+      
+      // Le pasamos el ID a la URL (Si tu compañera usa otro nombre en vez de 'empleado', me avisas)
+      final url = Uri.parse('$baseUrl/estilista/citas/?empleado=$empleadoId');
+      
+      final respuesta = await http.get(url, headers: {'Accept': 'application/json'});
+      
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        return (datos is Map && datos.containsKey('data')) ? datos['data'] : (datos is List ? datos : []);
+      }
+      return [];
+    } catch (e) { return []; }
+  }
+
+  Future<bool> actualizarEstadoCita(int idCita, int nuevoEstadoId) async {
+    try {
+      // Corregido: Agregamos /estado/ al final como lo indica el backend
+      final url = Uri.parse('$baseUrl/citas/$idCita/estado/');
+      final respuesta = await http.patch(
+        url,
+        headers: {
+          'Content-Type': 'application/json', 
+          'Accept': 'application/json'
+        },
+        body: jsonEncode({"estado": nuevoEstadoId}),
+      );
+      
+      return respuesta.statusCode == 200 || respuesta.statusCode == 204;
+    } catch (e) { 
+      return false; 
     }
   }
 
-  // --- 5. Función para obtener las mascotas del cliente (CORREGIDA) ---
-  Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
+  // --- 7. CATÁLOGOS Y APOYO ---
+  Future<List<Map<String, dynamic>>> obtenerServicios() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final url = Uri.parse('$baseUrl/gerencia/servicios/');
+      final respuesta = await http.get(url);
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        final lista = (datos is Map && datos.containsKey('data')) ? datos['data'] : (datos is List ? datos : []);
+        return List<Map<String, dynamic>>.from(lista);
+      }
+      return [];
+    } catch (e) { return []; }
+  }
+
+  Future<List<dynamic>> obtenerRazas() async {
+    try {
+      // 1. Cambiamos la URL a la ruta real de tu backend
+      final url = Uri.parse('$baseUrl/catalogos/'); 
+      final respuesta = await http.get(url, headers: {'Accept': 'application/json'});
       
-      // 1. LEER EL ID DE FORMA SEGURA (Arregla el error del '8')
-      int? clienteId;
-      try {
-        clienteId = prefs.getInt('cliente_id');
-      } catch (e) {
-        // Si choca porque se guardó como texto (String), lo leemos y convertimos
-        final stringId = prefs.getString('cliente_id');
-        if (stringId != null) {
-          clienteId = int.tryParse(stringId);
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        // 2. Extraemos específicamente la lista de "razas" del JSON
+        if (datos['ok'] == true && datos.containsKey('razas')) {
+          return datos['razas'];
         }
       }
+      return [];
+    } catch (e) { 
+      return []; 
+    }
+  }
 
-      print('🔍 DEBUG: El ID del cliente guardado es: $clienteId');
+  Future<Map<String, dynamic>?> obtenerDetalleCita(int idCita) async {
+    try {
+      final url = Uri.parse('$baseUrl/citas/$idCita/');
+      final respuesta = await http.get(url);
+      return respuesta.statusCode == 200 ? jsonDecode(respuesta.body) : null;
+    } catch (e) { return null; }
+  }
 
-      // 2. CORREGIMOS LA RUTA (api/mascotas/)
-      final url = Uri.parse('$baseUrl/mascotas/?cliente_id=$clienteId');
+  // --- NUEVA FUNCIÓN: CREAR MASCOTA ---
+  Future<Map<String, dynamic>> crearMascota(Map<String, dynamic> body) async {
+    try {
+      // OJO: Verifica que esta ruta coincida con la que tu compañera configuró en el archivo urls.py de Django.
+      // A veces es '/mascotas/', a veces '/cliente/mascotas/' o '/gerencia/mascotas/'.
+      final url = Uri.parse('$baseUrl/mascotas/'); 
       
-      print('🚀 DEBUG: Haciendo petición a -> $url');
-      
-      final respuesta = await http.get(
+      final respuesta = await http.post(
         url,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(body),
       );
 
-      if (respuesta.statusCode == 200) {
-        // 3. LEER EL FORMATO CORRECTO DE DJANGO
-        final Map<String, dynamic> bodyJson = jsonDecode(respuesta.body);
-        
-        // Verificamos que Django nos haya dicho "ok": true y que traiga "data"
-        if (bodyJson['ok'] == true && bodyJson['data'] != null) {
-          final List<dynamic> datos = bodyJson['data'];
-          return List<Map<String, dynamic>>.from(datos);
-        } else {
-          print('❌ Django no devolvió ok=true o la data está vacía');
-          return [];
-        }
+      if (respuesta.statusCode == 200 || respuesta.statusCode == 201) {
+        return jsonDecode(respuesta.body);
       } else {
-        print('❌ Error del servidor: ${respuesta.statusCode}');
-        print('❌ Respuesta de Django: ${respuesta.body}');
-        return [];
+        return {'ok': false, 'error': 'Error del servidor: ${respuesta.statusCode}'};
       }
     } catch (e) {
-      print('⚠️ Error de conexión: $e');
+      return {'ok': false, 'error': 'Error de conexión al guardar mascota: $e'};
+    }
+  }
+
+  // --- OBTENER CITAS DEL CLIENTE ---
+  Future<List<dynamic>> obtenerCitasCliente(String clienteId) async {
+    try {
+      // Nota: Tu backend no tiene un filtro por cliente_id en api_citas según el archivo de views que me pasaste,
+      // así que traemos todas las citas y las filtramos aquí mismo en la app.
+      final url = Uri.parse('$baseUrl/citas/'); 
+      final respuesta = await http.get(url, headers: {'Accept': 'application/json'});
+      
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        if (datos['ok'] == true && datos.containsKey('data')) {
+          final List<dynamic> todasLasCitas = datos['data'];
+          
+          // Filtramos para que solo devuelva las citas de ESTE cliente
+          return todasLasCitas.where((cita) {
+            return cita['cliente_id']?.toString() == clienteId.toString();
+          }).toList();
+        }
+      }
       return [];
+    } catch (e) { 
+      return []; 
     }
   }
 }
-
-
 

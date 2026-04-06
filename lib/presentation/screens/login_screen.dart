@@ -255,22 +255,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           );
                         } else {
-                          // ¡ÉXITO! 
-
-                          // ---------------------------------------------------------
-                          // 🛠️ CÓDIGO NUEVO: GUARDAR EL ID EN SHARED PREFERENCES
-                          // ---------------------------------------------------------
+                          // ¡ÉXITO!
                           final prefs = await SharedPreferences.getInstance();
-
-                          // Buscamos todas las posibles palabras que tu compañera pudo usar:
-                          if (respuesta.containsKey('clave')) {
-                            await prefs.setString('cliente_id', respuesta['clave'].toString());
-                          } else if (respuesta.containsKey('id')) {
-                            await prefs.setString('cliente_id', respuesta['id'].toString());
-                          } else if (respuesta.containsKey('cliente_id')) {
-                            await prefs.setString('cliente_id', respuesta['cliente_id'].toString());
-                          }
-                          // ---------------------------------------------------------
+                          final rol = respuesta['rol']?.toString().toLowerCase() ?? '';
 
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -279,31 +266,38 @@ class _LoginScreenState extends State<LoginScreen> {
                               duration: Duration(seconds: 1),
                             ),
                           );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('¡Bienvenido!'),
-                              backgroundColor: Colors.green,
-                              duration: Duration(seconds: 1),
-                            ),
-                          );
-                          
-                          // 4. Redirección basada en el rol
-                          final rol = respuesta['rol'] ?? '';
 
-                          if (rol == 'trabajador') {
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(builder: (context) => const WorkerHomeScreen()),
-                            );
+                          // 4. Redirección y guardado de ID basado en el rol exacto de views.py
+                          if (rol == 'estilista' || rol == 'admin' || rol == 'gerencia') {
+                            // Si es trabajador, guardamos su empleado_id
+                            if (respuesta.containsKey('empleado_id')) {
+                              await prefs.setString('empleado_id', respuesta['empleado_id'].toString());
+                            }
+                            
+                            if (context.mounted) {
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(builder: (context) => const WorkerHomeScreen()),
+                              );
+                            }
                           } else if (rol == 'cliente') {
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(builder: (context) => const ClientHomeScreen()),
-                            );
+                            // Si es cliente, guardamos su clave (que es su id de cliente)
+                            if (respuesta.containsKey('clave')) {
+                              await prefs.setString('cliente_id', respuesta['clave'].toString());
+                            } else if (respuesta.containsKey('cliente_id')) {
+                              await prefs.setString('cliente_id', respuesta['cliente_id'].toString());
+                            }
+
+                            if (context.mounted) {
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(builder: (context) => const ClientHomeScreen()),
+                              );
+                            }
                           } else {
-                            // Por si acaso
+                            // Por si acaso Django manda un rol extraño
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Error: Rol desconocido.')),
+                              SnackBar(content: Text('Error: Rol desconocido ($rol).')),
                             );
                           }
                         }

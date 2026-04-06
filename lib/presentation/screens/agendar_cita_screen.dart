@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart'; // ¡Ojo! Necesitarás esto para formatear la fecha
+import 'package:intl/intl.dart';
+import 'package:estetica_canina_m/services/api_service.dart';
 
 class AgendarCitaScreen extends StatefulWidget {
   const AgendarCitaScreen({super.key});
@@ -10,238 +11,193 @@ class AgendarCitaScreen extends StatefulWidget {
 }
 
 class _AgendarCitaScreenState extends State<AgendarCitaScreen> {
-  // Variables para guardar las selecciones del usuario
-  String? _mascotaSeleccionada;
-  String? _servicioSeleccionado;
-  DateTime? _fechaSeleccionada;
-  TimeOfDay? _horaSeleccionada;
+  int? _mascotaId;
+  int? _servicioId;
+  DateTime? _fecha;
+  TimeOfDay? _hora;
+  final _notasController = TextEditingController();
 
-  // Listas de prueba (Dummy Data)
-  final List<String> _misMascotas = ['Max (Golden Retriever)', 'Rocky (Pug)', 'Luna (Gato)'];
-  final List<String> _servicios = ['Baño y Corte', 'Corte de uñas', 'Limpieza dental', 'Consulta general'];
+  List<Map<String, dynamic>> _misMascotas = [];
+  List<Map<String, dynamic>> _servicios = [];
+  bool _loading = true;
+  bool _guardando = false;
 
-  // Función para abrir el calendario
-  Future<void> _seleccionarFecha(BuildContext context) async {
-    final DateTime? seleccion = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime.now(), // No se pueden agendar citas en el pasado
-      lastDate: DateTime.now().add(const Duration(days: 90)), // Hasta 3 meses a futuro
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF00695C), // Color principal del calendario
-              onPrimary: Colors.white,
-              onSurface: Colors.black,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-    if (seleccion != null && seleccion != _fechaSeleccionada) {
-      setState(() {
-        _fechaSeleccionada = seleccion;
-      });
-    }
+  @override
+  void initState() {
+    super.initState();
+    _cargarDatos();
   }
 
-  // Función para abrir el reloj
-  Future<void> _seleccionarHora(BuildContext context) async {
-    final TimeOfDay? seleccion = await showTimePicker(
+  _cargarDatos() async {
+    final api = ApiService();
+    final mascotas = await api.obtenerMisMascotas();
+    final servicios = await api.obtenerServicios();
+    setState(() {
+      _misMascotas = mascotas;
+      _servicios = servicios;
+      _loading = false;
+    });
+  }
+
+  void _mostrarTicket(String folio) {
+    showDialog(
       context: context,
-      initialTime: TimeOfDay.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: Color(0xFF00695C),
-            ),
-          ),
-          child: child!,
-        );
-      },
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle, color: Colors.green, size: 80),
+            const SizedBox(height: 16),
+            Text('¡Cita Confirmada!', style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text('Tu número de folio es:', style: GoogleFonts.poppins(color: Colors.grey)),
+            Text('#$folio', style: GoogleFonts.poppins(fontSize: 32, fontWeight: FontWeight.bold, color: const Color(0xFF00695C))),
+            const SizedBox(height: 16),
+            const Divider(),
+            Text('Pronto recibirás una notificación de confirmación.', 
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey.shade600)),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00695C)),
+                onPressed: () {
+                  Navigator.pop(context); // Cierra el ticket
+                  Navigator.pop(context); // Vuelve al inicio
+                },
+                child: const Text('Entendido', style: TextStyle(color: Colors.white)),
+              ),
+            )
+          ],
+        ),
+      ),
     );
-    if (seleccion != null && seleccion != _horaSeleccionada) {
-      setState(() {
-        _horaSeleccionada = seleccion;
-      });
+  }
+
+  Future<void> _confirmar() async {
+    if (_mascotaId == null || _servicioId == null || _fecha == null || _hora == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Por favor completa todos los campos')));
+      return;
+    }
+
+    setState(() => _guardando = true);
+    
+    final fechaStr = DateFormat('yyyy-MM-dd').format(_fecha!);
+    final horaStr = "${_hora!.hour.toString().padLeft(2, '0')}:${_hora!.minute.toString().padLeft(2, '0')}";
+
+    final resultado = await ApiService().agendarCita(
+      _mascotaId!, 
+      _servicioId!, 
+      fechaStr, 
+      horaStr,
+      _notasController.text
+    );
+
+    setState(() => _guardando = false);
+
+    if (resultado['exito']) {
+      // El ID/Clave de la cita servirá como folio
+      final folio = resultado['data']['clave']?.toString() ?? resultado['data']['id']?.toString() ?? "000";
+      _mostrarTicket(folio);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Error al agendar cita')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(
-          'Nueva Cita',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF00695C),
-        elevation: 0,
+        title: Text('Agendar Cita', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white)),
+        backgroundColor: const Color(0xFF00695C),
+        iconTheme: const IconThemeData(color: Colors.white),
       ),
-      // Usamos ListView para que la pantalla sea scrolleable y no marque error si el teclado aparece
-      body: ListView(
-        padding: const EdgeInsets.all(24.0),
-        children: [
-          Text(
-            'Completa los datos para agendar el servicio de tu mascota.',
-            style: GoogleFonts.poppins(fontSize: 15, color: Colors.grey.shade600),
-          ),
-          const SizedBox(height: 30),
-
-          // 1. Selector de Mascota
-          Text('¿Quién recibirá el servicio?', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14)),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            decoration: InputDecoration(
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF00695C), width: 2),
-              ),
-            ),
-            hint: Text('Selecciona una mascota', style: GoogleFonts.poppins()),
-            value: _mascotaSeleccionada,
-            items: _misMascotas.map((String mascota) {
-              return DropdownMenuItem<String>(
-                value: mascota,
-                child: Text(mascota, style: GoogleFonts.poppins()),
-              );
-            }).toList(),
-            onChanged: (String? nuevoValor) {
-              setState(() {
-                _mascotaSeleccionada = nuevoValor;
-              });
-            },
-          ),
-          const SizedBox(height: 24),
-
-          // 2. Selector de Servicio
-          Text('Tipo de Servicio', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14)),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            decoration: InputDecoration(
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFF00695C), width: 2),
-              ),
-            ),
-            hint: Text('Selecciona un servicio', style: GoogleFonts.poppins()),
-            value: _servicioSeleccionado,
-            items: _servicios.map((String servicio) {
-              return DropdownMenuItem<String>(
-                value: servicio,
-                child: Text(servicio, style: GoogleFonts.poppins()),
-              );
-            }).toList(),
-            onChanged: (String? nuevoValor) {
-              setState(() {
-                _servicioSeleccionado = nuevoValor;
-              });
-            },
-          ),
-          const SizedBox(height: 24),
-
-          // 3. Selectores de Fecha y Hora
-          Row(
-            children: [
-              // Botón de Fecha
-              Expanded(
-                child: InkWell(
-                  onTap: () => _seleccionarFecha(context),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade400),
-                      borderRadius: BorderRadius.circular(12),
+      body: _loading 
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader("1. Selecciona a tu mascota"),
+                DropdownButtonFormField<int>(
+                  value: _mascotaId,
+                  decoration: _inputStyle(Icons.pets),
+                  items: _misMascotas.map((m) => DropdownMenuItem(value: m['clave'] as int, child: Text(m['nombre']))).toList(),
+                  onChanged: (v) => setState(() => _mascotaId = v),
+                ),
+                const SizedBox(height: 20),
+                _buildHeader("2. ¿Qué servicio necesita?"),
+                DropdownButtonFormField<int>(
+                  value: _servicioId,
+                  decoration: _inputStyle(Icons.cleaning_services),
+                  items: _servicios.map((s) => DropdownMenuItem(value: s['clave'] as int, child: Text("${s['nombre']} (\$${s['precio']})"))).toList(),
+                  onChanged: (v) => setState(() => _servicioId = v),
+                ),
+                const SizedBox(height: 20),
+                _buildHeader("3. Fecha y Hora"),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.calendar_today),
+                        label: Text(_fecha == null ? 'Fecha' : DateFormat('dd/MM/yyyy').format(_fecha!)),
+                        onPressed: () async {
+                          final d = await showDatePicker(context: context, initialDate: DateTime.now(), firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 30)));
+                          if (d != null) setState(() => _fecha = d);
+                        },
+                      ),
                     ),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.calendar_month, color: Color(0xFF00695C)),
-                        const SizedBox(height: 8),
-                        Text(
-                          _fechaSeleccionada == null 
-                            ? 'Elegir Fecha' 
-                            // Ojo: Usamos DateFormat para que la fecha se vea bonita (ej. 21/02/2026)
-                            : DateFormat('dd/MM/yyyy').format(_fechaSeleccionada!),
-                          style: GoogleFonts.poppins(fontWeight: FontWeight.w500),
-                        ),
-                      ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.access_time),
+                        label: Text(_hora == null ? 'Hora' : _hora!.format(context)),
+                        onPressed: () async {
+                          final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+                          if (t != null) setState(() => _hora = t);
+                        },
+                      ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                _buildHeader("4. Notas especiales (Opcional)"),
+                TextField(
+                  controller: _notasController,
+                  maxLines: 3,
+                  decoration: _inputStyle(Icons.note_add).copyWith(hintText: "Ej: Mi perro es nervioso con el secador..."),
+                ),
+                const SizedBox(height: 40),
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00695C), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
+                    onPressed: _guardando ? null : _confirmar,
+                    child: _guardando 
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : Text('CONFIRMAR CITA', style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
                   ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              // Botón de Hora
-              Expanded(
-                child: InkWell(
-                  onTap: () => _seleccionarHora(context),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade400),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        const Icon(Icons.access_time, color: Color(0xFF00695C)),
-                        const SizedBox(height: 8),
-                        Text(
-                          _horaSeleccionada == null 
-                            ? 'Elegir Hora' 
-                            : _horaSeleccionada!.format(context),
-                          style: GoogleFonts.poppins(fontWeight: FontWeight.w500),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          
-          const SizedBox(height: 40),
-
-          // Botón Final de Confirmación
-          ElevatedButton(
-            onPressed: () {
-              // Aquí iría la lógica para guardar en base de datos.
-              // Por ahora solo regresaremos a la pantalla anterior.
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('¡Cita agendada con éxito!', style: GoogleFonts.poppins()),
-                  backgroundColor: const Color(0xFF00695C),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00695C),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              elevation: 2,
-            ),
-            child: Text(
-              'Confirmar Cita',
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
+                )
+              ],
             ),
           ),
-        ],
-      ),
     );
   }
+
+  Widget _buildHeader(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(text, style: GoogleFonts.poppins(fontWeight: FontWeight.bold, color: Colors.black87)),
+  );
+
+  InputDecoration _inputStyle(IconData icon) => InputDecoration(
+    prefixIcon: Icon(icon, color: const Color(0xFF00695C)),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
+    filled: true,
+    fillColor: Colors.grey.shade50,
+  );
 }

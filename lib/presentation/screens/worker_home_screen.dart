@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:estetica_canina_m/services/api_service.dart';// Asegúrate de que el nombre del archivo coincida con el tuyo
+import 'package:estetica_canina_m/services/api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:estetica_canina_m/presentation/screens/login_screen.dart';
 
 class WorkerHomeScreen extends StatefulWidget {
   const WorkerHomeScreen({super.key});
@@ -10,17 +12,14 @@ class WorkerHomeScreen extends StatefulWidget {
 }
 
 class _WorkerHomeScreenState extends State<WorkerHomeScreen> {
-  // Esta variable controla qué pestaña está iluminada
   int _selectedIndex = 0;
 
-  // Lista de las 3 pantallas que construiremos
   final List<Widget> _screens = [
     const _AgendaView(),
     const _HistorialView(),
     const _PerfilTrabajadorView(),
   ];
 
-  // Función que cambia de pestaña al hacer clic
   void _onItemTapped(int index) {
     setState(() {
       _selectedIndex = index;
@@ -30,33 +29,26 @@ class _WorkerHomeScreenState extends State<WorkerHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey.shade100, // Un fondo ligeramente gris para el trabajador
-      
-      // Aquí mostramos la pantalla seleccionada
+      backgroundColor: Colors.grey.shade100,
       body: SafeArea(
         child: _screens[_selectedIndex],
       ),
-      
-      // La barra de navegación inferior exclusiva del trabajador
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
-        selectedItemColor: const Color(0xFF00695C), // Verde oscuro institucional
-        unselectedItemColor: Colors.grey.shade400,
-        backgroundColor: Colors.white,
-        elevation: 10,
-        type: BottomNavigationBarType.fixed,
+        selectedItemColor: Theme.of(context).colorScheme.primary,
+        unselectedItemColor: Colors.grey,
         items: const [
           BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month),
-            label: 'Mi Agenda',
+            icon: Icon(Icons.calendar_today),
+            label: 'Agenda',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.history),
             label: 'Historial',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline),
+            icon: Icon(Icons.person),
             label: 'Perfil',
           ),
         ],
@@ -65,10 +57,9 @@ class _WorkerHomeScreenState extends State<WorkerHomeScreen> {
   }
 }
 
-// ------------------------------------------------------------------------
-// VISTAS DE PRUEBA (Placeholders) - Aquí trabajaremos en los siguientes pasos
-// ------------------------------------------------------------------------
-
+// -----------------------------------------------------------------------------
+// PANTALLA 1: AGENDA DEL TRABAJADOR
+// -----------------------------------------------------------------------------
 class _AgendaView extends StatefulWidget {
   const _AgendaView();
 
@@ -77,232 +68,180 @@ class _AgendaView extends StatefulWidget {
 }
 
 class _AgendaViewState extends State<_AgendaView> {
-  List<dynamic> citasReales = [];
-  bool cargando = true;
+  final ApiService _apiService = ApiService();
+  bool _isLoading = true;
+  List<dynamic> _citas = [];
 
   @override
   void initState() {
     super.initState();
-    cargarCitasDesdeDjango();
+    _cargarCitas();
   }
 
-  void cargarCitasDesdeDjango() async {
-    try {
-      final todasLasCitas = await ApiService().obtenerCitas();
-      
-      // Filtramos para ocultar las que ya están completadas
-      final citasPendientes = todasLasCitas.where((cita) {
-        final estado = cita['estado']?.toString().toLowerCase() ?? '';
-        return !estado.contains('completado') && !estado.contains('finalizado');
-      }).toList();
+Future<void> _cargarCitas() async {
+    setState(() => _isLoading = true);
+    final api = ApiService();
 
-      setState(() {
-        citasReales = citasPendientes; // Usamos la lista ya filtrada
-        cargando = false;
-      });
-    } catch (e) {
-      setState(() {
-        cargando = false;
-      });
-      print("Error al cargar citas: $e");
+    // Descargamos las citas y el catálogo
+    final citasRecibidas = await api.obtenerCitas();
+    final catalogo = await api.obtenerServicios(); 
+
+    // Cruzamos los datos para inyectar la duración
+    for (var cita in citasRecibidas) {
+      if (cita['servicios'] != null) {
+        for (var servicioCita in cita['servicios']) {
+          if (servicioCita['duracion'] == null) {
+            final servicioEncontrado = catalogo.firstWhere(
+              (s) => s['clave'] == servicioCita['id'], 
+              orElse: () => <String, dynamic>{}
+            );
+            servicioCita['duracion'] = servicioEncontrado['tiempoestimado'] ?? '--';
+          }
+        }
+      }
+    }
+
+    setState(() {
+      _citas = citasRecibidas; // ¡CORREGIDO! Usamos _citas en lugar de _citasDelDia
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _cambiarEstado(int idCita, int nuevoEstadoId, String nombreEstado) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Cambiando a $nombreEstado...')),
+    );
+
+    final exito = await _apiService.actualizarEstadoCita(idCita, nuevoEstadoId);
+
+    if (exito) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('¡Estado actualizado!'), backgroundColor: Colors.green),
+        );
+      }
+      _cargarCitas();
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Error al actualizar el estado'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+
+    if (_citas.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.thumb_up, size: 80, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(
+              '¡Día libre! No hay citas pendientes.',
+              style: GoogleFonts.poppins(fontSize: 18, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 10),
           Text(
-            'Hola, Equipo 👋',
-            style: GoogleFonts.poppins(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: const Color(0xFF00695C),
-            ),
+            'Tu Agenda',
+            style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87),
           ),
-          Text(
-            'Estas son tus citas asignadas para hoy:',
-            style: GoogleFonts.poppins(
-              fontSize: 15,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(height: 20),
-          
-          // --- AQUÍ OCURRE LA MAGIA DINÁMICA ---
+          const SizedBox(height: 16),
           Expanded(
-            child: cargando 
-              ? const Center(child: CircularProgressIndicator(color: Color(0xFF00695C))) // Ruedita de carga
-              : citasReales.isEmpty 
-                ? Center(
-                    child: Text(
-                      'No hay citas pendientes. ¡Tómate un descanso!',
-                      style: GoogleFonts.poppins(color: Colors.grey.shade600, fontSize: 16),
-                      textAlign: TextAlign.center,
-                    ),
-                  ) // Mensaje si la lista viene vacía
-                : ListView.builder(
-                    itemCount: citasReales.length,
-                    itemBuilder: (context, index) {
-                      final cita = citasReales[index];
-                      
-                      // OJO: Si Django manda las variables con otro nombre (ej. "mascota__nombre"), 
-                      // aquí se pondrá "Desconocido". Lo ajustaremos si hace falta.
-                      final hora = cita['hora']?.toString() ?? '--:--';
-                      final estado = cita['estado']?.toString() ?? 'Pendiente';
-                      final servicio = cita['servicio']?.toString() ?? 'Servicio General';
-                      final mascota = cita['mascota']?.toString() ?? 'Desconocida';
-                      final cliente = cita['cliente']?.toString() ?? 'Desconocido';
+            child: ListView.builder(
+              itemCount: _citas.length,
+              itemBuilder: (context, index) {
+                final cita = _citas[index];
+                
+                // ¡AQUÍ ESTÁ LA CORRECCIÓN! Buscamos la palabra 'clave'
+                final dynamic rawId = cita['clave'];
+                final int idCita = rawId != null ? int.tryParse(rawId.toString()) ?? 0 : 0;
+                
+                final nombreMascota = cita['mascota_nombre'] ?? cita['mascota_id'].toString(); 
+                final fecha = cita['fecha'] ?? 'Sin fecha';
+                final hora = cita['hora'] ?? 'Sin hora';
+                
+                // ¡AQUÍ ESTÁ LA CORRECCIÓN! Buscamos la palabra 'estado'
+                final estadoActual = cita['estado'] ?? 'Desconocido';
 
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        elevation: 2,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(color: Colors.grey.shade200),
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  elevation: 2,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.pets, color: Theme.of(context).colorScheme.primary),
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16.0),
+                        const SizedBox(width: 16),
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF00695C).withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(Icons.access_time, size: 16, color: Color(0xFF00695C)),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          hora,
-                                          style: GoogleFonts.poppins(
-                                            color: const Color(0xFF00695C),
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: Colors.orange.shade100,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      estado,
-                                      style: GoogleFonts.poppins(
-                                        color: Colors.orange.shade800,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Divider(height: 24),
-                              Text(
-                                servicio,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  const Icon(Icons.pets, size: 18, color: Colors.grey),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Mascota: $mascota',
-                                    style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade700),
-                                  ),
-                                ],
-                              ),
+                              Text('Mascota: $nombreMascota', style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16)),
+                              Text('Fecha: $fecha - Hora: $hora', style: GoogleFonts.poppins(color: Colors.grey.shade600, fontSize: 13)),
                               const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  const Icon(Icons.person, size: 18, color: Colors.grey),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Cliente: $cliente',
-                                    style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade700),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              // --- PEGA ESTO EN SU LUGAR ---
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  onPressed: () async {
-                                    // 1. Mostramos indicador de que está cargando
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Guardando...')),
-                                    );
-
-                                    // 2. Extraemos el ID de la cita (Django suele mandarlo como 'clave')
-                                    final idCita = cita['clave'] ?? cita['id'];
-
-                                    if (idCita != null) {
-                                      // 3. Llamamos al servidor usando ApiService
-                                      final exito = await ApiService().completarServicio(idCita);
-
-                                      // Ocultamos el mensaje de "Guardando..."
-                                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-                                      if (exito) {
-                                        // 4. Recargamos la lista para que desaparezca la tarjeta
-                                        cargarCitasDesdeDjango();
-                                        
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text('¡Servicio marcado como Completado!', style: GoogleFonts.poppins()),
-                                            backgroundColor: const Color(0xFF00695C),
-                                          ),
-                                        );
-                                      } else {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('Error al actualizar el estado'), backgroundColor: Colors.red),
-                                        );
-                                      }
-                                    } else {
-                                      print("Error: No se encontró el ID de la cita");
-                                    }
-                                  },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF00695C),
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.check_circle_outline),
-                                  label: Text(
-                                    'Completar Servicio',
-                                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                              ),
-                              // ------------------------------
+                              Text('Estado: $estadoActual', style: GoogleFonts.poppins(color: Colors.orange.shade800, fontSize: 13, fontWeight: FontWeight.w600)),
                             ],
                           ),
                         ),
-                      );
-                    },
+                        
+                        PopupMenuButton<int>(
+                          icon: const Icon(Icons.edit_note, color: Colors.blueAccent, size: 32),
+                          tooltip: 'Cambiar Estado',
+                          onSelected: (int nuevoEstadoId) {
+                            if (idCita == 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Error: Cita sin ID válido'), backgroundColor: Colors.orange),
+                              );
+                              return;
+                            }
+                            
+                            // ¡AQUÍ ESTÁ LA MAGIA! Nombres de acuerdo a los IDs reales de tu BD
+                            String nombre = '';
+                            switch(nuevoEstadoId) {
+                              case 1: nombre = 'Pendiente'; break;
+                              case 2: nombre = 'Confirmada'; break;
+                              case 3: nombre = 'En Proceso'; break;   // ID 3 real
+                              case 4: nombre = 'Completada'; break;   // ID 4 real
+                              case 6: nombre = 'Reprogramada'; break;
+                            }
+                            _cambiarEstado(idCita, nuevoEstadoId, nombre);
+                          },
+                          itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
+                            const PopupMenuItem<int>(value: 1, child: Text('Pendiente')),
+                            const PopupMenuItem<int>(value: 2, child: Text('Confirmada')),
+                            const PopupMenuItem<int>(value: 3, child: Text('En Proceso')),
+                            const PopupMenuItem<int>(value: 4, child: Text('Completada')),
+                            const PopupMenuItem<int>(value: 6, child: Text('Reprogramada')),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -310,6 +249,9 @@ class _AgendaViewState extends State<_AgendaView> {
   }
 }
 
+// -----------------------------------------------------------------------------
+// PANTALLA 2: HISTORIAL
+// -----------------------------------------------------------------------------
 class _HistorialView extends StatefulWidget {
   const _HistorialView();
 
@@ -318,126 +260,78 @@ class _HistorialView extends StatefulWidget {
 }
 
 class _HistorialViewState extends State<_HistorialView> {
-  List<dynamic> historialReal = [];
-  bool cargando = true;
+  final ApiService _apiService = ApiService();
+  bool _isLoading = true;
+  List<dynamic> _citasCompletadas = [];
 
   @override
   void initState() {
     super.initState();
-    cargarHistorial();
+    _cargarHistorial();
   }
 
-  void cargarHistorial() async {
-    try {
-      // Reutilizamos la misma petición a tu servidor
-      final todasLasCitas = await ApiService().obtenerCitas();
-      
-      // Filtramos para quedarnos SOLO con las terminadas
-      final citasCompletadas = todasLasCitas.where((cita) {
-        final estado = cita['estado']?.toString().toLowerCase() ?? '';
-        return estado.contains('completado') || estado.contains('finalizado');
-      }).toList();
-
-      setState(() {
-        historialReal = citasCompletadas;
-        cargando = false;
-      });
-    } catch (e) {
-      setState(() {
-        cargando = false;
-      });
-      print("Error al cargar historial: $e");
-    }
+  Future<void> _cargarHistorial() async {
+    setState(() => _isLoading = true);
+    final citasRecibidas = await _apiService.obtenerCitas();
+    
+    setState(() {
+      // Usamos la llave 'estado' aquí también
+      _citasCompletadas = citasRecibidas.where((cita) => cita['estado_id'] == 3 || cita['estado'] == 'Completado').toList(); 
+      _isLoading = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+
+    if (_citasCompletadas.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.history, size: 80, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(
+              'Aún no has completado servicios.',
+              style: GoogleFonts.poppins(fontSize: 18, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 10),
           Text(
-            'Historial de Servicios',
-            style: GoogleFonts.poppins(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: const Color(0xFF00695C),
-            ),
+            'Servicios Completados',
+            style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87),
           ),
-          Text(
-            'Trabajos que ya finalizaste:',
-            style: GoogleFonts.poppins(
-              fontSize: 15,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(height: 20),
-          
+          const SizedBox(height: 16),
           Expanded(
-            child: cargando 
-              ? const Center(child: CircularProgressIndicator(color: Color(0xFF00695C)))
-              : historialReal.isEmpty 
-                ? Center(
-                    child: Text(
-                      'Aún no tienes servicios completados en tu historial.',
-                      style: GoogleFonts.poppins(color: Colors.grey.shade600, fontSize: 16),
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: historialReal.length,
-                    itemBuilder: (context, index) {
-                      final cita = historialReal[index];
-                      
-                      // Ajustamos las variables al formato de Django
-                      final fecha = cita['fecha']?.toString() ?? 'Sin fecha';
-                      final hora = cita['hora']?.toString() ?? '--:--';
-                      final mascota = cita['mascota']?.toString() ?? 'Mascota desconocida';
-                      final servicio = cita['servicio']?.toString() ?? 'Servicio General';
-                      final estado = cita['estado']?.toString() ?? 'Completado';
-
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        elevation: 1,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          leading: CircleAvatar(
-                            backgroundColor: const Color(0xFF00695C).withOpacity(0.1),
-                            child: const Icon(Icons.check_circle, color: Color(0xFF00695C)),
-                          ),
-                          title: Text(
-                            '$mascota - $servicio',
-                            style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15),
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 4),
-                              Text(
-                                '$fecha a las $hora',
-                                style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey.shade600),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                estado,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 12, 
-                                  fontWeight: FontWeight.bold,
-                                  color: const Color(0xFF00695C)
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+            child: ListView.builder(
+              itemCount: _citasCompletadas.length,
+              itemBuilder: (context, index) {
+                final cita = _citasCompletadas[index];
+                final nombreMascota = cita['mascota_nombre'] ?? cita['mascota_id'].toString(); 
+                final fecha = cita['fecha'] ?? 'Sin fecha';
+                
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  color: Colors.green.shade50,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  elevation: 1,
+                  child: ListTile(
+                    leading: const Icon(Icons.check_circle, color: Colors.green, size: 36),
+                    title: Text('Mascota: $nombreMascota', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                    subtitle: Text('Completado el $fecha', style: GoogleFonts.poppins(fontSize: 13)),
                   ),
+                );
+              },
+            ),
           ),
         ],
       ),
@@ -445,110 +339,67 @@ class _HistorialViewState extends State<_HistorialView> {
   }
 }
 
+// -----------------------------------------------------------------------------
+// PANTALLA 3: PERFIL DEL TRABAJADOR
+// -----------------------------------------------------------------------------
 class _PerfilTrabajadorView extends StatelessWidget {
   const _PerfilTrabajadorView();
 
+  Future<void> _cerrarSesion(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+
+    if (context.mounted) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const LoginScreen()),
+        (route) => false,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ListView(
-        padding: const EdgeInsets.all(24.0),
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Foto de Perfil y Datos del Empleado
+          Text(
+            'Mi Perfil',
+            style: GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black87),
+          ),
+          const SizedBox(height: 32),
           Center(
             child: Column(
               children: [
-                CircleAvatar(
+                const CircleAvatar(
                   radius: 50,
-                  backgroundColor: const Color(0xFF00695C).withOpacity(0.1),
-                  child: const Icon(
-                    Icons.badge, // Ícono de credencial/gafete para el staff
-                    size: 45,
-                    color: Color(0xFF00695C),
-                  ),
+                  backgroundColor: Colors.blueAccent,
+                  child: Icon(Icons.person, size: 50, color: Colors.white),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Carlos Veterinario', // Nombre del trabajador
-                  style: GoogleFonts.poppins(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                Text(
-                  'Especialista en Estética', // Su puesto
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    color: const Color(0xFF00695C),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'carlos.v@esteticacanina.com',
-                  style: GoogleFonts.poppins(
-                    fontSize: 13,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
+                Text('Miembro del Equipo', style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w600)),
+                Text('Groomer Profesional', style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600)),
               ],
             ),
           ),
-          const SizedBox(height: 40),
-          
-          // 2. Título de la sección de Menú
-          Text(
-            'Panel de Control',
-            style: GoogleFonts.poppins(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
-          ),
-          const SizedBox(height: 16),
-          
-          // 3. Opciones del Menú (Enfocadas al empleado)
-          _crearOpcionMenu(
-            icono: Icons.schedule,
-            titulo: 'Mis Horarios de Trabajo',
-            colorIcono: const Color(0xFF00695C),
-            alPresionar: () {},
-          ),
-          _crearOpcionMenu(
-            icono: Icons.bar_chart,
-            titulo: 'Estadísticas y Rendimiento',
-            colorIcono: const Color(0xFF00695C),
-            alPresionar: () {},
-          ),
-          _crearOpcionMenu(
-            icono: Icons.notifications_active_outlined,
-            titulo: 'Notificaciones de Citas',
-            colorIcono: const Color(0xFF00695C),
-            alPresionar: () {},
-          ),
-          
           const SizedBox(height: 24),
           const Divider(),
           const SizedBox(height: 24),
           
-          // 4. Botón de Cerrar Sesión
           _crearOpcionMenu(
             icono: Icons.logout,
             titulo: 'Cerrar Sesión',
             colorIcono: Colors.red.shade400,
             textoColor: Colors.red.shade400,
-            alPresionar: () {
-              // Aquí después agregaremos la lógica para volver al Login
-            },
+            alPresionar: () => _cerrarSesion(context),
           ),
         ],
       ),
     );
   }
 
-  // 🔥 Nuestro "Molde" reutilizable (igual que en el cliente)
   Widget _crearOpcionMenu({
     required IconData icono,
     required String titulo,
@@ -568,11 +419,7 @@ class _PerfilTrabajadorView extends StatelessWidget {
       ),
       title: Text(
         titulo,
-        style: GoogleFonts.poppins(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: textoColor ?? Colors.black87,
-        ),
+        style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w500, color: textoColor ?? Colors.black87),
       ),
       trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
       onTap: alPresionar,
