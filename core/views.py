@@ -392,11 +392,20 @@ def api_mascotas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
         cliente_id = request.GET.get('cliente_id')
-        qs = Mascota.objects.select_related('cliente', 'raza__tamano', 'estado_mascota').all()
+        
+        # --- EL ESCUDO DE SEGURIDAD ---
+        # Si un cliente entra a esta API pero no manda su ID, 
+        # le devolvemos una lista vacía en lugar de todas las mascotas.
+        if not cliente_id:
+            return JsonResponse({"ok": True, "data": [], "message": "No se proporcionó un ID de cliente"})
+
+        # Filtramos la base de datos para que SOLO traiga lo que pertenece a ese ID
+        qs = Mascota.objects.filter(cliente_id=cliente_id).select_related('cliente', 'raza__tamano', 'estado_mascota')
+
+        # El filtro de búsqueda (q) ahora solo buscará DENTRO de las mascotas del cliente
         if q:
-            qs = qs.filter(Q(nombre__icontains=q) | Q(cliente__nombre__icontains=q))
-        if cliente_id:
-            qs = qs.filter(cliente_id=cliente_id)
+            qs = qs.filter(nombre__icontains=q)
+
         data = [{
             "clave": m.clave,
             "nombre": m.nombre,
@@ -413,6 +422,7 @@ def api_mascotas(request):
             "tamano_id": m.raza.tamano.clave,
             "tamano_nombre": m.raza.tamano.nombre,
         } for m in qs]
+        
         return JsonResponse({"ok": True, "data": data})
 
     elif request.method == "POST":
