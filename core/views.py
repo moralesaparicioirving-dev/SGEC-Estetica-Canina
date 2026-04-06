@@ -523,6 +523,7 @@ def api_citas(request):
                 "mascota_id": c.mascota.clave,
                 "mascota_nombre": c.mascota.nombre,
                 "tamano_id": c.mascota.raza.tamano.clave,
+                "cliente_id": str(c.mascota.cliente.clave), # Linea de codigo agregada y necesaria para la citas
                 "tamano_nombre": c.mascota.raza.tamano.nombre,
                 "cliente_nombre": f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}",
                 "empleado_id": c.empleado.clave if c.empleado else None,
