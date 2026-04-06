@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1
--- Tiempo de generación: 04-04-2026 a las 21:57:22
+-- Tiempo de generación: 06-04-2026 a las 07:04:13
 -- Versión del servidor: 10.4.32-MariaDB
 -- Versión de PHP: 8.2.12
 
@@ -242,6 +242,7 @@ CREATE TABLE `cita` (
   `clave` int(11) NOT NULL,
   `fecha` date NOT NULL,
   `hora` time NOT NULL,
+  `indicador_tiempo` varchar(10) NOT NULL,
   `observaciones` text DEFAULT NULL,
   `condicion_pelo` varchar(100) DEFAULT NULL,
   `condicion_piel` varchar(100) DEFAULT NULL,
@@ -255,16 +256,17 @@ CREATE TABLE `cita` (
 -- Volcado de datos para la tabla `cita`
 --
 
-INSERT INTO `cita` (`clave`, `fecha`, `hora`, `observaciones`, `condicion_pelo`, `condicion_piel`, `estado_cita`, `mascota`, `creada_desde_app`, `empleado`) VALUES
-(1, '2026-03-20', '05:00:00', 'un poco agresivo cuidar eso, mostro melestias al momento del recorte de uñas\n', 'Corto (seco)', 'ninguna', 5, 1, 0, NULL),
-(2, '2026-03-20', '03:00:00', 'Se asusta con la aspiradora', 'Corto (seco)', 'ninguna', 1, 2, 0, NULL),
-(3, '2026-03-25', '05:00:00', 'Macota timida cuidado al tratar con ella', 'Corto (seco)', 'ninguna', 3, 3, 0, NULL),
-(4, '2026-03-26', '06:30:00', 'Tiende a morder, El dueno autoriza usar bozal', 'Corto (seco)', 'ninguna', 4, 4, 0, NULL),
-(5, '2026-04-02', '02:30:00', 'Mascota Timida ', 'Normal ', 'Tendencia a ser seca', 5, 3, 0, 5),
-(6, '2026-04-02', '05:30:00', 'Mascota Timida ', 'Normal ', 'Seco ', 2, 3, 0, 5),
-(7, '2026-04-04', '03:30:00', 'ninguna ', 'ninguna ', 'ninguna', 5, 4, 0, 5),
-(8, '2026-04-03', '01:30:00', 'ninguna', 'ninguna', 'ninguna', 2, 4, 0, 5),
-(9, '2026-04-03', '02:10:00', 'ninguna', 'ninguna', 'ninguna', 2, 3, 0, 5);
+INSERT INTO `cita` (`clave`, `fecha`, `hora`, `indicador_tiempo`, `observaciones`, `condicion_pelo`, `condicion_piel`, `estado_cita`, `mascota`, `creada_desde_app`, `empleado`) VALUES
+(2, '2026-03-20', '03:00:00', '', 'Se asusta con la aspiradora', 'Corto (seco)', 'ninguna', 1, 2, 0, NULL),
+(3, '2026-03-25', '05:00:00', '', 'Macota timida cuidado al tratar con ella', 'Corto (seco)', 'ninguna', 3, 3, 0, NULL),
+(4, '2026-03-26', '06:30:00', '', 'Tiende a morder, El dueno autoriza usar bozal', 'Corto (seco)', 'ninguna', 4, 4, 0, NULL),
+(5, '2026-04-02', '02:30:00', '', 'Mascota Timida ', 'Normal ', 'Tendencia a ser seca', 5, 3, 0, 5),
+(6, '2026-04-02', '05:30:00', '', 'Mascota Timida ', 'Normal ', 'Seco ', 2, 3, 0, 5),
+(7, '2026-04-04', '03:30:00', '', 'ninguna ', 'ninguna ', 'ninguna', 5, 4, 0, 5),
+(8, '2026-04-03', '01:30:00', '', 'ninguna', 'ninguna', 'ninguna', 2, 4, 0, 5),
+(9, '2026-04-03', '02:10:00', '', 'ninguna', 'ninguna', 'ninguna', 2, 3, 0, 5),
+(10, '2026-04-04', '10:00:00', '', 'ninguna', 'Corto (seco)', 'ninguna', 2, 3, 0, NULL),
+(11, '2026-04-07', '03:20:00', '', 'ninguna', 'Corto (seco)', 'ninguna', 2, 5, 0, NULL);
 
 -- --------------------------------------------------------
 
@@ -289,7 +291,8 @@ INSERT INTO `cliente` (`clave`, `nombre`, `primerApel`, `segApel`, `correo`, `es
 (5, 'Ana', 'Antonio', 'Cova', 'anaantoniocova@gmail.com', 2),
 (6, 'Jose', 'Antonio', 'Rodriguez', 'jose@gmail.com', 1),
 (7, 'Hilda', 'De leon', 'Martinez', 'hilda@gmail.com', 2),
-(8, 'Fernando', 'Estrada', '', 'fer@gmail.com', 1);
+(8, 'Fernando', 'Estrada', '', 'fer@gmail.com', 1),
+(9, 'Jose Maria', 'Lopez', 'Portillo', 'josemariaantoniocova@gmail.com', 1);
 
 -- --------------------------------------------------------
 
@@ -313,11 +316,13 @@ INSERT INTO `detalle_cita` (`servicio`, `cita`, `precioAplicado`, `empleado`) VA
 (1, 4, 250.00, 5),
 (3, 4, 300.00, 5),
 (3, 6, 600.00, 5),
+(5, 10, 400.00, 5),
 (6, 5, 240.00, 5),
 (6, 8, 120.00, 5),
 (7, 9, 200.00, 5),
 (8, 7, 400.00, 5),
 (8, 9, 800.00, 5),
+(10, 11, 900.00, 5),
 (12, 2, 600.00, 5),
 (12, 3, 1200.00, 5),
 (12, 7, 600.00, 5),
@@ -440,8 +445,8 @@ CREATE TABLE `django_session` (
 
 INSERT INTO `django_session` (`session_key`, `session_data`, `expire_date`) VALUES
 ('65gl40gcbkmn2u2aaxqe6me2vhc3zvgm', '.eJxVjEEOwiAQRe_C2hBgKLQu3XsGMjOAVA0kpV0Z765NutDtf-_9lwi4rSVsPS1hjuIsQJx-N0J-pLqDeMd6a5JbXZeZ5K7Ig3Z5bTE9L4f7d1Cwl289odfZaIfgLA9GTZQSEqNRlgyjo5FIocnAI4B21vtIQGqIJvuoPYv3B-6YOD4:1vtCB8:7c9vVsRhSw2Bt56ez6GkKU7toOb9yCDxgHunuWNVgq0', '2026-03-05 22:07:22.792521'),
-('8o7ghbavks155ege0y2tv9vdqyx854ye', '.eJyrVkrNLchJTUzJj89MUbIy1EHw8_Jzk4pSlayUfBOLMhMVfPILUquUkOQTi1ITgbJBqcmpBcmZ-XmZxSWJyPIFpanFJfn4VBTl5wClE1NyM_OUagFFdzEj:1w975i:j9difuRSNewDsWUNts0MCSkgl-2bZAoa3V7-mUavyPw', '2026-04-18 12:55:34.139469'),
 ('hpen11a6s9g2ggumdsyi3xt2gsi4h3so', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1w354v:46KKOt-b-DyRu0jg0S66-p9uKWAqqvaVLciqyMqbtHQ', '2026-04-01 21:33:49.283105'),
+('l2kje07ui568bczpm8xv4pz3wxr55j7a', '.eJyrVkrNLchJTUzJj89MUbIy1EHw8_Jzk4pSlayUfBOLMhMVfPILUquUkOQTi1ITgbJBqcmpBcmZ-XmZxSWJyPIFpanFJfn4VBTl5wClE1NyM_OUagFFdzEj:1w9bNL:xRllQ7KRN9fRJ0TPbprLHOrfqQap-sVFxrJ0qD9HjgI', '2026-04-19 21:15:47.159197'),
 ('p7e9ih9yogr6yx8s7zuxqnshl5xc9wlh', '.eJyrVkrNLchJTUzJj89MUbIy1UHw8_Jzk4pSlayUPDJzUhIVXFIVfFLz85SQVCQWpSYC5V2LSzJzMotLEhU03Ivy83NTizSRVRWUphaX5KOo88ssS81RMERWVZSfA1SSClOiVAsAKeU1wg:1w5Btf:lNVTTGwpUFn-5g5uldv92D-qo1HaCbEDqb5IoeuSHUU', '2026-04-07 17:14:55.985005'),
 ('ris9kokvf7uedun4xjkeeb5syrl5fdnn', 'eyJlbXBsZWFkb19pZCI6MywiZW1wbGVhZG9fbm9tYnJlIjoiQW5hIn0:1w0VnR:0b1fusYFXiXeKSBtQ_ijDQUxu7N5f1l6jURsmcXIKgo', '2026-03-25 19:29:09.669560'),
 ('uw7tdjyyp7ittbltzdpk8szd4ksix9yo', 'eyJlbXBsZWFkb19pZCI6MSwiZW1wbGVhZG9fbm9tYnJlIjoiTWFyaWEifQ:1vx9bk:JbS8qcwwMAjOqJ4pfWlVmE0SkVk5kaB_vOXy8o_Q0uk', '2026-03-16 12:11:12.037738');
@@ -563,7 +568,8 @@ INSERT INTO `mascota` (`clave`, `nombre`, `sexo`, `fechaNac`, `peso`, `observaci
 (1, 'Toby', '', '2018-12-12', 3.50, 'Muerde y ladra sin control (tener cuidado)', 1, 8, 1),
 (2, 'Sofia', '', '2024-01-12', 0.08, 'El animla es bastante timido favor de tratarlo bonito', 1, 6, 13),
 (3, 'Lily', '', '2016-02-10', 5.23, 'Cabello crespo con tendencia a nudos', 1, 5, 16),
-(4, 'Jack', '', '2020-10-16', 3.50, 'Agresivo', 1, 5, 8);
+(4, 'Jack', '', '2020-10-16', 3.50, 'Agresivo', 1, 5, 8),
+(5, 'Luck', 'Macho', '2017-06-07', 5.30, 'Carinoso', 1, 9, 26);
 
 -- --------------------------------------------------------
 
@@ -584,7 +590,6 @@ CREATE TABLE `pago` (
 --
 
 INSERT INTO `pago` (`clave`, `fecha_Pago`, `Monto_total`, `tipo_pago`, `cita`) VALUES
-(1, '2026-03-10 19:23:48', 500.00, 1, 1),
 (2, '2026-03-25 20:09:02', 850.00, 1, 2),
 (3, '2026-03-25 20:18:39', 1200.00, 2, 3),
 (4, '2026-03-26 16:41:18', 550.00, 1, 4);
@@ -744,7 +749,8 @@ CREATE TABLE `telefono_cliente` (
 INSERT INTO `telefono_cliente` (`clave`, `Telefono`, `cliente`) VALUES
 (1, '6642804000', 5),
 (2, '6645236985', 7),
-(3, '6645302806', 8);
+(3, '6645302806', 8),
+(4, '6642804000', 9);
 
 -- --------------------------------------------------------
 
@@ -1033,13 +1039,13 @@ ALTER TABLE `auth_user_user_permissions`
 -- AUTO_INCREMENT de la tabla `cita`
 --
 ALTER TABLE `cita`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
 -- AUTO_INCREMENT de la tabla `cliente`
 --
 ALTER TABLE `cliente`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- AUTO_INCREMENT de la tabla `django_admin_log`
@@ -1087,7 +1093,7 @@ ALTER TABLE `estado_mascota`
 -- AUTO_INCREMENT de la tabla `mascota`
 --
 ALTER TABLE `mascota`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT de la tabla `pago`
@@ -1123,7 +1129,7 @@ ALTER TABLE `tamaño`
 -- AUTO_INCREMENT de la tabla `telefono_cliente`
 --
 ALTER TABLE `telefono_cliente`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT de la tabla `telefono_empleado`
