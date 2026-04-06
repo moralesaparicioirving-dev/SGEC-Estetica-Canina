@@ -392,20 +392,11 @@ def api_mascotas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
         cliente_id = request.GET.get('cliente_id')
-        
-        # --- EL ESCUDO DE SEGURIDAD ---
-        # Si un cliente entra a esta API pero no manda su ID, 
-        # le devolvemos una lista vacía en lugar de todas las mascotas.
-        if not cliente_id:
-            return JsonResponse({"ok": True, "data": [], "message": "No se proporcionó un ID de cliente"})
-
-        # Filtramos la base de datos para que SOLO traiga lo que pertenece a ese ID
-        qs = Mascota.objects.filter(cliente_id=cliente_id).select_related('cliente', 'raza__tamano', 'estado_mascota')
-
-        # El filtro de búsqueda (q) ahora solo buscará DENTRO de las mascotas del cliente
+        qs = Mascota.objects.select_related('cliente', 'raza__tamano', 'estado_mascota').all()
         if q:
-            qs = qs.filter(nombre__icontains=q)
-
+            qs = qs.filter(Q(nombre__icontains=q) | Q(cliente__nombre__icontains=q))
+        if cliente_id:
+            qs = qs.filter(cliente_id=cliente_id)
         data = [{
             "clave": m.clave,
             "nombre": m.nombre,
@@ -422,7 +413,6 @@ def api_mascotas(request):
             "tamano_id": m.raza.tamano.clave,
             "tamano_nombre": m.raza.tamano.nombre,
         } for m in qs]
-        
         return JsonResponse({"ok": True, "data": data})
 
     elif request.method == "POST":
@@ -502,15 +492,31 @@ def api_mascota_detalle(request, pk):
 def api_citas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
-        solo_app = request.GET.get('pendientes_app') == '1'  # Filtro especial para admin: ver citas de la app
+        solo_app = request.GET.get('pendientes_app') == '1'  # Filtro especial para admin
+        
+        # 1. Obtenemos el cliente_id que envía Flutter (si es que viene)
+        cliente_id = request.GET.get('cliente_id')
+
+        # 2. Iniciamos la consulta original
         qs = Cita.objects.select_related(
             'mascota__cliente', 'mascota__raza__tamano', 'estado_cita', 'empleado'
         ).all().order_by('-fecha', '-hora')
+
+        # 3. EL FILTRO INTELIGENTE PARA LA APP MÓVIL
+        # Si existe el cliente_id, significa que es Flutter pidiendo las citas de UN solo usuario.
+        if cliente_id:
+            qs = qs.filter(mascota__cliente__clave=cliente_id)
+
+        # 4. LOS FILTROS ORIGINALES INTACTOS (Buscador y Admin)
         if q:
             qs = qs.filter(Q(mascota__nombre__icontains=q) | Q(mascota__cliente__nombre__icontains=q))
+            
         if solo_app:
             qs = qs.filter(creada_desde_app=True, estado_cita__nombre__icontains='Pendiente')
+            
         data = []
+        
+        # ... a partir de aquí sigue el resto del código original con el "for c in qs:" ...
         for c in qs:
             detalles = DetalleCita.objects.filter(cita=c).select_related('servicio', 'empleado')
             servicios_list = [{
@@ -533,7 +539,6 @@ def api_citas(request):
                 "mascota_id": c.mascota.clave,
                 "mascota_nombre": c.mascota.nombre,
                 "tamano_id": c.mascota.raza.tamano.clave,
-                "cliente_id": str(c.mascota.cliente.clave), # Linea de codigo agregada y necesaria para la citas
                 "tamano_nombre": c.mascota.raza.tamano.nombre,
                 "cliente_nombre": f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}",
                 "empleado_id": c.empleado.clave if c.empleado else None,
