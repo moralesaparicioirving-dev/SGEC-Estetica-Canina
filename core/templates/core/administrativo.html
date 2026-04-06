@@ -290,8 +290,8 @@ tbody tr:last-child td{border-bottom:none;}
           <button class="btn-action btn-primary" onclick="abrirModalMascota('nuevo')">➕ Nueva Mascota</button>
         </div>
         <table id="tablaMascotas">
-          <thead><tr><th>ID</th><th>Nombre</th><th>Raza</th><th>Peso</th><th>Dueño</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody id="tbodyMascotas"><tr><td colspan="7" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
+          <thead><tr><th>ID</th><th>Nombre</th><th>Sexo</th><th>Raza</th><th>Peso</th><th>Dueño</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="tbodyMascotas"><tr><td colspan="8" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -421,6 +421,7 @@ tbody tr:last-child td{border-bottom:none;}
         <div class="form-group"><label class="form-label">Nombre *</label><input class="form-control" id="masc-nombre" placeholder="Nombre de la mascota"><span class="err-msg" id="err-masc-nombre">Requerido</span></div>
         <div class="form-group"><label class="form-label">Dueño *</label><select class="form-control" id="masc-cliente"><option value="">-- Selecciona --</option></select><span class="err-msg" id="err-masc-cliente">Requerido</span></div>
         <div class="form-group"><label class="form-label">Raza *</label><select class="form-control" id="masc-raza"><option value="">-- Selecciona --</option></select><span class="err-msg" id="err-masc-raza">Requerido</span></div>
+        <div class="form-group"><label class="form-label">Sexo *</label><select class="form-control" id="masc-sexo"><option value="Macho">🐾 Macho</option><option value="Hembra">🌸 Hembra</option></select></div>
         <div class="form-group"><label class="form-label">Estado</label><select class="form-control" id="masc-estado"></select></div>
         <div class="form-group"><label class="form-label">Fecha de Nacimiento</label><input class="form-control" id="masc-fecha" type="date"></div>
         <div class="form-group"><label class="form-label">Peso (kg)</label><input class="form-control" id="masc-peso" type="number" step="0.01" placeholder="Ej: 3.5"></div>
@@ -925,11 +926,12 @@ async function cargarMascotas(){
 }
 function renderMascotas(data){
   const tbody=document.getElementById('tbodyMascotas');
-  if(!data.length){tbody.innerHTML='<tr><td colspan="7" style="text-align:center;color:#858796;padding:30px">Sin resultados</td></tr>';return;}
+  if(!data.length){tbody.innerHTML='<tr><td colspan="8" style="text-align:center;color:#858796;padding:30px">Sin resultados</td></tr>';return;}
   tbody.innerHTML=data.map(m=>`
     <tr>
       <td><strong>#${String(m.clave).padStart(3,'0')}</strong></td>
       <td><strong>${m.nombre}</strong></td>
+      <td>${m.sexo==='Hembra'?'🌸 Hembra':'🐾 Macho'}</td>
       <td>${m.raza_nombre} <small style="color:#858796">(${m.tamano_nombre})</small></td>
       <td>${m.peso?m.peso+' kg':'—'}</td>
       <td>${m.cliente_nombre}</td>
@@ -949,6 +951,7 @@ function abrirModalMascota(modo,data=null){
   document.getElementById('modalMascotaTitulo').textContent=modo==='nuevo'?'➕ Nueva Mascota':'✏️ Editar Mascota';
   document.getElementById('masc-id').value=data?data.clave:'';
   document.getElementById('masc-nombre').value=data?data.nombre:'';
+  document.getElementById('masc-sexo').value=data?data.sexo||'Macho':'Macho';
   document.getElementById('masc-fecha').value=data?data.fechaNac:'';
   document.getElementById('masc-peso').value=data?data.peso:'';
   document.getElementById('masc-obs').value=data?data.observaciones:'';
@@ -961,6 +964,7 @@ async function verMascota(pk){
   document.getElementById('mascotaVerContenido').innerHTML=`
     <div class="detail-item"><div class="detail-key">ID</div><div class="detail-val">#${String(masc.clave).padStart(3,'0')}</div></div>
     <div class="detail-item"><div class="detail-key">Nombre</div><div class="detail-val">${masc.nombre}</div></div>
+    <div class="detail-item"><div class="detail-key">Sexo</div><div class="detail-val">${masc.sexo==='Hembra'?'🌸 Hembra':'🐾 Macho'}</div></div>
     <div class="detail-item"><div class="detail-key">Raza</div><div class="detail-val">${masc.raza_nombre}</div></div>
     <div class="detail-item"><div class="detail-key">Talla</div><div class="detail-val">${masc.tamano_nombre}</div></div>
     <div class="detail-item"><div class="detail-key">Peso</div><div class="detail-val">${masc.peso?masc.peso+' kg':'—'}</div></div>
@@ -982,7 +986,7 @@ async function guardarMascota(){
   if(!razaId){showError('err-masc-raza');valid=false;}else hideError('err-masc-raza');
   if(!valid) return;
   const pk=document.getElementById('masc-id').value;
-  const body={nombre,fechaNac:document.getElementById('masc-fecha').value||null,peso:document.getElementById('masc-peso').value||null,observaciones:document.getElementById('masc-obs').value.trim(),cliente_id:parseInt(cliId),raza_id:parseInt(razaId),estado_id:parseInt(document.getElementById('masc-estado').value)};
+  const body={nombre,sexo:document.getElementById('masc-sexo').value,fechaNac:document.getElementById('masc-fecha').value||null,peso:document.getElementById('masc-peso').value||null,observaciones:document.getElementById('masc-obs').value.trim(),cliente_id:parseInt(cliId),raza_id:parseInt(razaId),estado_id:parseInt(document.getElementById('masc-estado').value)};
   const r=pk?await apiFetch('/api/mascotas/'+pk,{method:'PUT',body}):await apiFetch('/api/mascotas',{method:'POST',body});
   if(r.ok){cerrarModal('modalMascota');showToast(pk?'Mascota actualizada ✓':'Mascota registrada ✓','success');await cargarCatalogos();cargarMascotas();}
   else showToast(r.error||'Error al guardar','error');

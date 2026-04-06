@@ -400,6 +400,7 @@ def api_mascotas(request):
         data = [{
             "clave": m.clave,
             "nombre": m.nombre,
+            "sexo": m.sexo or '',
             "fechaNac": str(m.fechanac) if m.fechanac else '',
             "peso": str(m.peso) if m.peso else '',
             "observaciones": m.observaciones or '',
@@ -419,6 +420,7 @@ def api_mascotas(request):
             body = json.loads(request.body)
             mascota = Mascota.objects.create(
                 nombre=body["nombre"],
+                sexo=body.get("sexo", "Macho"),
                 fechanac=body.get("fechaNac") or None,
                 peso=body.get("peso") or None,
                 observaciones=body.get("observaciones", ""),
@@ -441,6 +443,7 @@ def api_mascota_detalle(request, pk):
         return JsonResponse({"ok": True, "data": {
             "clave":          mascota.clave,
             "nombre":         mascota.nombre,
+            "sexo":           mascota.sexo or "",
             "fechaNac":       str(mascota.fechanac) if mascota.fechanac else "",
             "peso":           str(mascota.peso) if mascota.peso else "",
             "observaciones":  mascota.observaciones or "",
@@ -458,6 +461,7 @@ def api_mascota_detalle(request, pk):
         try:
             body = json.loads(request.body)
             mascota.nombre = body["nombre"]
+            mascota.sexo = body.get("sexo", mascota.sexo or "Macho")
             mascota.fechanac = body.get("fechaNac") or None
             mascota.peso = body.get("peso") or None
             mascota.observaciones = body.get("observaciones", "")
@@ -888,6 +892,7 @@ def api_catalogos(request):
 
     mascotas_activas = [{
         "clave": m.clave, "nombre": m.nombre,
+        "sexo": m.sexo or "",
         "cliente": f"{m.cliente.nombre} {m.cliente.primerapel}",
         "tamano_id": m.raza.tamano.clave, "tamano_nombre": m.raza.tamano.nombre
     } for m in Mascota.objects.select_related('cliente', 'raza__tamano').filter(

@@ -522,7 +522,7 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
       </div>
       <div class="card">
         <div class="card-body" style="padding:0"><div class="tbl-wrap"><table id="tblMascotas">
-          <thead><tr><th>#</th><th>Nombre</th><th>Raza</th><th>Tamaño</th><th>Propietario</th><th>Peso (kg)</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>#</th><th>Nombre</th><th>Sexo</th><th>Raza</th><th>Tamaño</th><th>Propietario</th><th>Peso (kg)</th><th>Estado</th><th>Acciones</th></tr></thead>
           <tbody><tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text3)">Cargando...</td></tr></tbody>
         </table></div></div>
       </div>
@@ -772,6 +772,7 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
         <div class="form-group"><label class="form-label">Nombre <span class="req">*</span></label><input class="form-control" id="mascNombre" placeholder="Nombre de la mascota"></div>
         <div class="form-group"><label class="form-label">Cliente propietario <span class="req">*</span></label><select class="form-control" id="mascCliente"></select></div>
         <div class="form-group"><label class="form-label">Raza <span class="req">*</span></label><select class="form-control" id="mascRaza"></select></div>
+        <div class="form-group"><label class="form-label">Sexo <span class="req">*</span></label><select class="form-control" id="mascSexo"><option value="Macho">🐾 Macho</option><option value="Hembra">🌸 Hembra</option></select></div>
         <div class="form-group"><label class="form-label">Estado</label><select class="form-control" id="mascEstado"></select></div>
         <div class="form-group"><label class="form-label">Fecha de nacimiento</label><input class="form-control" type="date" id="mascFecNac"></div>
         <div class="form-group"><label class="form-label">Peso (kg)</label><input class="form-control" type="number" step="0.1" min="0" id="mascPeso" placeholder="0.0"></div>
@@ -1405,6 +1406,7 @@ function renderMascotas(rows){
     ?rows.map(m=>`<tr>
       <td style="color:var(--text3)">#${m.clave}</td>
       <td><strong style="color:var(--text)">${m.nombre}</strong></td>
+      <td>${m.sexo==='Hembra'?'<span class="badge badge-purple">🌸 Hembra</span>':'<span class="badge badge-blue">🐾 Macho</span>'}</td>
       <td>${m.raza_nombre}</td>
       <td><span class="badge badge-blue">${m.tamano_nombre}</span></td>
       <td>${m.cliente_nombre}</td>
@@ -1416,13 +1418,14 @@ function renderMascotas(rows){
         <button class="btn btn-danger btn-xs" onclick="toggleMascota(${m.clave},'${m.estado}')" title="${m.estado==='Activo'?'Desactivar':'Activar'}">${m.estado==='Activo'?'🔴':'🟢'}</button>
       </div></td>
     </tr>`).join('')
-    :'<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text3)">Sin resultados</td></tr>';
+    :'<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text3)">Sin resultados</td></tr>';
 }
 function abrirModalMascota(){
   editandoMascotaId=null;
   document.getElementById('modalMascTitle').textContent='Nueva Mascota';
   document.getElementById('modalMascSub').textContent='Completa los datos';
   ['mascNombre','mascFecNac','mascPeso','mascObs'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('mascSexo').value='Macho';
   abrirOverlay('overlayMascota');
 }
 async function editarMascota(id){
@@ -1431,6 +1434,7 @@ async function editarMascota(id){
   document.getElementById('modalMascTitle').textContent='Editar Mascota';
   document.getElementById('modalMascSub').textContent=`Editando: ${m.nombre}`;
   document.getElementById('mascNombre').value=m.nombre;
+  document.getElementById('mascSexo').value=m.sexo||'Macho';
   document.getElementById('mascFecNac').value=m.fechaNac||'';
   document.getElementById('mascPeso').value=m.peso||'';
   document.getElementById('mascObs').value=m.observaciones||'';
@@ -1444,7 +1448,7 @@ async function guardarMascota(){
   const raza=document.getElementById('mascRaza').value;
   const cliente=document.getElementById('mascCliente').value;
   if(!nombre||!raza||!cliente)return toast('Nombre, raza y cliente son obligatorios','err');
-  const body={nombre,raza_id:parseInt(raza),cliente_id:parseInt(cliente),estado_id:parseInt(document.getElementById('mascEstado').value),fechaNac:document.getElementById('mascFecNac').value||null,peso:document.getElementById('mascPeso').value||null,observaciones:document.getElementById('mascObs').value};
+  const body={nombre,sexo:document.getElementById('mascSexo').value,raza_id:parseInt(raza),cliente_id:parseInt(cliente),estado_id:parseInt(document.getElementById('mascEstado').value),fechaNac:document.getElementById('mascFecNac').value||null,peso:document.getElementById('mascPeso').value||null,observaciones:document.getElementById('mascObs').value};
   try{
     const url=editandoMascotaId?`/api/mascotas/${editandoMascotaId}/`:'/api/mascotas/';
     const method=editandoMascotaId?'PUT':'POST';

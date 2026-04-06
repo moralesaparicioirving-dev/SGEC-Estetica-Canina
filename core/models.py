@@ -143,8 +143,10 @@ class EstadoMascota(models.Model):
 
 
 class Mascota(models.Model):
+    SEXO_CHOICES = [('Macho', 'Macho'), ('Hembra', 'Hembra')]
     clave = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=50)
+    sexo = models.CharField(max_length=30, choices=SEXO_CHOICES, default='Macho')
     fechanac = models.DateField(db_column='fechaNac', blank=True, null=True)
     peso = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
     observaciones = models.TextField(blank=True, null=True)
