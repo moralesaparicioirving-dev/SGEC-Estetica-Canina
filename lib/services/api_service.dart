@@ -268,20 +268,15 @@ Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
   // --- OBTENER CITAS DEL CLIENTE ---
   Future<List<dynamic>> obtenerCitasCliente(String clienteId) async {
     try {
-      // Nota: Tu backend no tiene un filtro por cliente_id en api_citas según el archivo de views que me pasaste,
-      // así que traemos todas las citas y las filtramos aquí mismo en la app.
-      final url = Uri.parse('$baseUrl/citas/'); 
+      // Pasamos el ID directamente en la URL como escudo de seguridad
+      final url = Uri.parse('$baseUrl/citas/?cliente_id=$clienteId'); 
       final respuesta = await http.get(url, headers: {'Accept': 'application/json'});
       
       if (respuesta.statusCode == 200) {
         final datos = jsonDecode(respuesta.body);
         if (datos['ok'] == true && datos.containsKey('data')) {
-          final List<dynamic> todasLasCitas = datos['data'];
-          
-          // Filtramos para que solo devuelva las citas de ESTE cliente
-          return todasLasCitas.where((cita) {
-            return cita['cliente_id']?.toString() == clienteId.toString();
-          }).toList();
+          // Ya no filtramos manualmente, Django hará el trabajo sucio
+          return datos['data']; 
         }
       }
       return [];
@@ -289,5 +284,30 @@ Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
       return []; 
     }
   }
-}
 
+  // --- AGENDAR NUEVA CITA DESDE LA APP ---
+  Future<Map<String, dynamic>> crearCita(Map<String, dynamic> citaData) async {
+    try {
+      // Le decimos al backend que la cita viene de la app para que la ponga "Pendiente"
+      citaData['desde_app'] = true; 
+      
+      final url = Uri.parse('$baseUrl/citas/');
+      final respuesta = await http.post(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(citaData),
+      );
+
+      if (respuesta.statusCode == 200 || respuesta.statusCode == 201) {
+        return jsonDecode(respuesta.body);
+      } else {
+        return {'ok': false, 'error': 'Error del servidor: ${respuesta.statusCode}'};
+      }
+    } catch (e) {
+      return {'ok': false, 'error': 'Error de conexión al agendar cita: $e'};
+    }
+  }
+}

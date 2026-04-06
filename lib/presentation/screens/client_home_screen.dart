@@ -30,12 +30,36 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
     final primaryColor = const Color(0xFF00695C);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('SGEC Cliente', style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600)),
-        backgroundColor: primaryColor,
-        elevation: 0,
-      ),
-      body: _screens[_currentIndex],
+        appBar: AppBar(
+          title: const Text('SGEC Cliente'),
+          // ... resto de tu appBar ...
+        ),
+        body: _screens[_currentIndex],
+        
+        // --- NUEVO BOTÓN FLOTANTE ---
+        floatingActionButton: _currentIndex == 2 // Asumiendo que el índice 2 es _CitasView
+            ? FloatingActionButton.extended(
+                onPressed: () async {
+                  // Navegamos a la pantalla del formulario
+                  final citaCreada = await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => const AgendarCitaScreen()),
+                  );
+
+                  // Si el formulario regresó "true" (se creó la cita), refrescamos la lista
+                  if (citaCreada == true && mounted) {
+                    setState(() {
+                      // Aquí puedes volver a llamar a tu función que carga las citas
+                      // _cargarCitas(); 
+                    });
+                  }
+                },
+                backgroundColor: const Color(0xFF00695C),
+                icon: const Icon(Icons.add_circle_outline, color: Colors.white),
+                label: const Text('Solicitar Cita', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              )
+            : null, // Si no está en la pestaña de Citas, no mostramos el botón
+        // ----------------------------
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: (index) => setState(() => _currentIndex = index),
@@ -525,88 +549,13 @@ class _PerfilView extends StatelessWidget {
           leading: const Icon(Icons.logout, color: Colors.red),
           title: const Text("Cerrar Sesión", style: TextStyle(color: Colors.red)),
           onTap: () async {
-            final p = await SharedPreferences.getInstance(); 
-            p.clear();
+            final p = await SharedPreferences.getInstance(); p.clear();
             Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_)=>const LoginScreen()), (r)=>false);
           },
         ),
       ],
     );
   }
-
-  // --- NUEVA FUNCIÓN: Obtiene el ID del usuario antes de pedir los pagos ---
-  Future<List<dynamic>> _obtenerMisPagos() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final clienteIdStr = prefs.getString('user_id'); 
-      
-      if (clienteIdStr == null) {
-        throw Exception("No hay sesión activa");
-      }
-
-      // IMPORTANTE: Pasamos el ID al ApiService
-      return await ApiService().obtenerHistorialPagos(clienteIdStr);
-    } catch (e) {
-      return []; // Si hay error o no hay pagos, retornamos una lista vacía
-    }
-  }
-
-  void _verPagos(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => FutureBuilder<List<dynamic>>(
-        // Usamos nuestra nueva función en lugar de llamar a la API directamente
-        future: _obtenerMisPagos(),
-        builder: (context, snapshot) {
-          // 1. Mientras carga
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(color: Color(0xFF00695C)));
-          }
-          
-          // 2. Si no hay datos, hubo error o la lista está vacía
-          if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Text(
-                  "No tienes historial de pagos aún.",
-                  style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey.shade600),
-                ),
-              ),
-            );
-          }
-
-          // 3. Si hay datos, mostramos la lista (con un poco de diseño extra)
-          final pagos = snapshot.data!;
-          return Padding(
-            padding: const EdgeInsets.only(top: 10.0),
-            child: ListView.builder(
-              itemCount: pagos.length,
-              itemBuilder: (context, i) {
-                final clave = pagos[i]['clave'] ?? 'S/N';
-                final monto = pagos[i]['monto_total'] ?? '0.00';
-                // Validamos que la fecha venga correctamente para evitar errores de substring
-                final fechaRuta = pagos[i]['fecha_pago']?.toString() ?? 'Fecha desconocida';
-                final fechaCorta = fechaRuta.length >= 10 ? fechaRuta.substring(0, 10) : fechaRuta;
-
-                return ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFE0F2F1), // Verde claro
-                    child: Icon(Icons.receipt_long, color: Color(0xFF00695C)),
-                  ),
-                  title: Text("Ticket #$clave", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-                  subtitle: Text("Monto: \$$monto MXN", style: GoogleFonts.poppins(color: Colors.green.shade700, fontWeight: FontWeight.w500)),
-                  trailing: Text(fechaCorta, style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
-                );
-              },
-            ),
-          );
-        }
-      ),
-    );
-  }
-}
 
   void _verPagos(BuildContext context) {
     showModalBottomSheet(
@@ -628,7 +577,7 @@ class _PerfilView extends StatelessWidget {
       ),
     );
   }
-
+}
 
 // =====================================================================
 // 3. COMPONENTES REUTILIZABLES / SECUNDARIOS
