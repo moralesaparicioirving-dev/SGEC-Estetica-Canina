@@ -53,6 +53,74 @@ def _calcular_precio(precio_base, tamano_clave):
     return round(precio, 2)
 
 
+def _hora_24(hora_str, periodo):
+    """
+    Convierte hora en formato HH:MM + periodo AM/PM a hora 24h HH:MM.
+    El input `hora_str` viene del <input type=time> que ya da 24h,
+    pero si la lógica quiere reinterpretarlo con AM/PM lo hacemos aquí.
+    Reglas:
+      AM: 12:xx -> 00:xx  |  resto igual
+      PM: 12:xx -> 12:xx  |  resto +12h
+    """
+    h, m = map(int, hora_str.split(':')[:2])
+    if periodo == 'AM':
+        if h == 12:
+            h = 0
+    else:  # PM
+        if h != 12:
+            h += 12
+    return f"{h:02d}:{m:02d}"
+
+
+def _validar_horario_laboral(fecha_str, hora_str, periodo):
+    """
+    Retorna None si la hora está dentro del horario laboral.
+    Retorna un string de error si está fuera.
+    """
+    from datetime import datetime as dt
+    horario = _get_horario()
+    DIAS = {0:'lunes',1:'martes',2:'miercoles',3:'jueves',4:'viernes',5:'sabado',6:'domingo'}
+    try:
+        fecha_dt = dt.strptime(fecha_str, '%Y-%m-%d')
+        dia_key = DIAS[fecha_dt.weekday()]
+        cfg = horario.get(dia_key, {})
+        if not cfg.get('activo', True):
+            return f"El negocio no atiende los {dia_key.capitalize()}."
+        hora_24 = _hora_24(hora_str, periodo)
+        cita_min = dt.strptime(hora_24, '%H:%M').time()
+        apertura = dt.strptime(cfg.get('inicio','09:00'), '%H:%M').time()
+        cierre   = dt.strptime(cfg.get('fin','18:00'),    '%H:%M').time()
+        if cita_min < apertura:
+            return f"La hora es antes de la apertura ({cfg['inicio']} {periodo})."
+        if cita_min >= cierre:
+            return f"La hora es después del cierre ({cfg['fin']}). El negocio cierra a las {cfg['fin']}."
+    except Exception:
+        pass   # Si falla la validación de horario, no bloqueamos
+    return None
+
+
+def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_cita_id=None):
+    """
+    Verifica que el estilista no tenga otra cita a la MISMA hora exacta en la misma fecha.
+    Retorna None si no hay conflicto, o mensaje de error si lo hay.
+    """
+    hora_24 = _hora_24(hora_str, periodo)
+    qs = DetalleCita.objects.filter(
+        empleado_id=empleado_id,
+        cita__fecha=fecha,
+        cita__hora=hora_24 + ':00',
+    ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio'])
+    if excluir_cita_id:
+        qs = qs.exclude(cita__clave=excluir_cita_id)
+    if qs.exists():
+        try:
+            emp = Empleado.objects.get(clave=empleado_id)
+            return f"El estilista {emp.nombre} {emp.primerapel} ya tiene una cita a las {hora_24} {periodo}."
+        except Exception:
+            return "El estilista ya tiene una cita en ese horario exacto."
+    return None
+
+
 def _require_login(request):
     """Verifica que el empleado haya iniciado sesión via sesión Django."""
     return 'empleado_id' in request.session
@@ -492,31 +560,15 @@ def api_mascota_detalle(request, pk):
 def api_citas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
-        solo_app = request.GET.get('pendientes_app') == '1'  # Filtro especial para admin
-        
-        # 1. Obtenemos el cliente_id que envía Flutter (si es que viene)
-        cliente_id = request.GET.get('cliente_id')
-
-        # 2. Iniciamos la consulta original
+        solo_app = request.GET.get('pendientes_app') == '1'  # Filtro especial para admin: ver citas de la app
         qs = Cita.objects.select_related(
             'mascota__cliente', 'mascota__raza__tamano', 'estado_cita', 'empleado'
         ).all().order_by('-fecha', '-hora')
-
-        # 3. EL FILTRO INTELIGENTE PARA LA APP MÓVIL
-        # Si existe el cliente_id, significa que es Flutter pidiendo las citas de UN solo usuario.
-        if cliente_id:
-            qs = qs.filter(mascota__cliente__clave=cliente_id)
-
-        # 4. LOS FILTROS ORIGINALES INTACTOS (Buscador y Admin)
         if q:
             qs = qs.filter(Q(mascota__nombre__icontains=q) | Q(mascota__cliente__nombre__icontains=q))
-            
         if solo_app:
             qs = qs.filter(creada_desde_app=True, estado_cita__nombre__icontains='Pendiente')
-            
         data = []
-        
-        # ... a partir de aquí sigue el resto del código original con el "for c in qs:" ...
         for c in qs:
             detalles = DetalleCita.objects.filter(cita=c).select_related('servicio', 'empleado')
             servicios_list = [{
@@ -531,6 +583,7 @@ def api_citas(request):
                 "clave": c.clave,
                 "fecha": str(c.fecha),
                 "hora": str(c.hora)[:5],
+                "indicador_tiempo": c.indicador_tiempo or 'AM',
                 "observaciones": c.observaciones or '',
                 "condicion_pelo": c.condicion_pelo or '',
                 "condicion_piel": c.condicion_piel or '',
@@ -539,6 +592,7 @@ def api_citas(request):
                 "mascota_id": c.mascota.clave,
                 "mascota_nombre": c.mascota.nombre,
                 "tamano_id": c.mascota.raza.tamano.clave,
+                "cliente_id": str(c.mascota.cliente.clave), # Linea de codigo agregada y necesaria para la citas
                 "tamano_nombre": c.mascota.raza.tamano.nombre,
                 "cliente_nombre": f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}",
                 "empleado_id": c.empleado.clave if c.empleado else None,
@@ -557,16 +611,15 @@ def api_citas(request):
             mascota = get_object_or_404(Mascota, clave=body["mascota_id"])
             tamano_clave = mascota.raza.tamano.clave
 
-            # Validar disponibilidad horaria (±30 min)
-            hora_dt = datetime.strptime(hora, "%H:%M")
-            hora_min = (hora_dt - timedelta(minutes=30)).strftime("%H:%M:%S")
-            hora_max = (hora_dt + timedelta(minutes=30)).strftime("%H:%M:%S")
+            # Período AM/PM
+            periodo = body.get("indicador_tiempo", "AM").upper()
+            if periodo not in ("AM", "PM"):
+                periodo = "AM"
 
-            conflicto = Cita.objects.filter(
-                fecha=fecha, hora__gte=hora_min, hora__lte=hora_max,
-            ).exclude(estado_cita__nombre__in=['Cancelada', 'No asistio'])
-            if conflicto.exists():
-                return JsonResponse({"ok": False, "error": "Ya existe una cita en ese horario (±30 min). Elige otro horario."})
+            # Validar horario laboral
+            error_horario = _validar_horario_laboral(fecha, hora, periodo)
+            if error_horario:
+                return JsonResponse({"ok": False, "error": error_horario})
 
             # Detectar si viene de Flutter
             desde_app = body.get("desde_app", False)
@@ -580,18 +633,13 @@ def api_citas(request):
             else:
                 estado_obj = get_object_or_404(EstadoCita, clave=body["estado_id"])
 
-            # Validar disponibilidad del estilista si se especifica
+            # Validar conflicto de estilista (hora exacta)
             servicios_data = body.get("servicios", [])
             for s in servicios_data:
                 if "empleado_id" in s:
-                    emp_id = s["empleado_id"]
-                    emp_ocupado = DetalleCita.objects.filter(
-                        empleado_id=emp_id, cita__fecha=fecha,
-                        cita__hora__gte=hora_min, cita__hora__lte=hora_max,
-                    ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio'])
-                    if emp_ocupado.exists():
-                        emp_obj = Empleado.objects.get(clave=emp_id)
-                        return JsonResponse({"ok": False, "error": f"El estilista {emp_obj.nombre} ya tiene cita en ese horario."})
+                    err_est = _validar_conflicto_estilista(s["empleado_id"], fecha, hora, periodo)
+                    if err_est:
+                        return JsonResponse({"ok": False, "error": err_est})
 
             # Empleado principal (campo directo en Cita, para la vista del estilista)
             empleado_id = body.get("empleado_id")
@@ -599,6 +647,7 @@ def api_citas(request):
 
             cita = Cita.objects.create(
                 fecha=fecha, hora=hora,
+                indicador_tiempo=periodo,
                 observaciones=body.get("observaciones", ""),
                 condicion_pelo=body.get("condicion_pelo", ""),
                 condicion_piel=body.get("condicion_piel", ""),
@@ -654,6 +703,7 @@ def api_cita_detalle(request, pk):
             "clave":          cita.clave,
             "fecha":          str(cita.fecha),
             "hora":           str(cita.hora)[:5],
+            "indicador_tiempo": cita.indicador_tiempo or 'AM',
             "estado":         cita.estado_cita.nombre,
             "estado_id":      cita.estado_cita.clave,
             "mascota_id":     cita.mascota.clave,
@@ -678,30 +728,25 @@ def api_cita_detalle(request, pk):
             mascota = get_object_or_404(Mascota, clave=body["mascota_id"])
             tamano_clave = mascota.raza.tamano.clave
 
-            hora_dt = datetime.strptime(hora, "%H:%M")
-            hora_min = (hora_dt - timedelta(minutes=30)).strftime("%H:%M:%S")
-            hora_max = (hora_dt + timedelta(minutes=30)).strftime("%H:%M:%S")
+            periodo = body.get("indicador_tiempo", "AM").upper()
+            if periodo not in ("AM", "PM"):
+                periodo = "AM"
 
-            conflicto = Cita.objects.filter(
-                fecha=fecha, hora__gte=hora_min, hora__lte=hora_max,
-            ).exclude(estado_cita__nombre__in=['Cancelada', 'No asistio']).exclude(clave=pk)
-            if conflicto.exists():
-                return JsonResponse({"ok": False, "error": "Ya existe una cita en ese horario."})
+            # Validar horario laboral
+            error_horario = _validar_horario_laboral(fecha, hora, periodo)
+            if error_horario:
+                return JsonResponse({"ok": False, "error": error_horario})
 
             servicios_data = body.get("servicios", [])
             for s in servicios_data:
                 if "empleado_id" in s:
-                    emp_id = s["empleado_id"]
-                    emp_ocupado = DetalleCita.objects.filter(
-                        empleado_id=emp_id, cita__fecha=fecha,
-                        cita__hora__gte=hora_min, cita__hora__lte=hora_max,
-                    ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio']).exclude(cita__clave=pk)
-                    if emp_ocupado.exists():
-                        emp_obj = Empleado.objects.get(clave=emp_id)
-                        return JsonResponse({"ok": False, "error": f"El estilista {emp_obj.nombre} ya tiene cita en ese horario."})
+                    err_est = _validar_conflicto_estilista(s["empleado_id"], fecha, hora, periodo, excluir_cita_id=pk)
+                    if err_est:
+                        return JsonResponse({"ok": False, "error": err_est})
 
             cita.fecha = fecha
             cita.hora = hora
+            cita.indicador_tiempo = periodo
             cita.observaciones = body.get("observaciones", "")
             cita.condicion_pelo = body.get("condicion_pelo", "")
             cita.condicion_piel = body.get("condicion_piel", "")
@@ -1226,6 +1271,7 @@ def api_cita_get(request, pk):
         "clave":          cita.clave,
         "fecha":          str(cita.fecha),
         "hora":           str(cita.hora)[:5],
+        "indicador_tiempo": cita.indicador_tiempo or 'AM',
         "estado":         cita.estado_cita.nombre,
         "estado_id":      cita.estado_cita.clave,
         "mascota_id":     cita.mascota.clave,
@@ -1437,7 +1483,7 @@ def _enviar_correo_cita(cita):
                       </td>
                       <td width="50%" style="padding:18px 20px;border-bottom:1px solid #e8d8ff;">
                         <p style="margin:0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#9b59b6;">🕐 Hora</p>
-                        <p style="margin:6px 0 0;font-size:16px;font-weight:700;color:#2d1a4e;">{str(cita.hora)[:5]} hrs</p>
+                        <p style="margin:6px 0 0;font-size:16px;font-weight:700;color:#2d1a4e;">{str(cita.hora)[:5]} {cita.indicador_tiempo or ''}</p>
                       </td>
                     </tr>
                     <tr>
@@ -1516,7 +1562,7 @@ def _enviar_correo_cita(cita):
             f"Hola {cliente.nombre} {cliente.primerapel},\n\n"
             f"Tu cita ha sido registrada.\n\n"
             f"Fecha:    {fecha_bonita}\n"
-            f"Hora:     {str(cita.hora)[:5]} hrs\n"
+            f"Hora:     {str(cita.hora)[:5]} {cita.indicador_tiempo or ''}\n"
             f"Mascota:  {cita.mascota.nombre}\n"
             f"Estilista:{estilista_str}\n"
             f"Total:    ${total:,.2f} MXN\n\n"
@@ -1608,22 +1654,30 @@ def api_crear_cita_con_correo(request):
         mascota = get_object_or_404(Mascota, clave=body['mascota_id'])
         tamano_clave = mascota.raza.tamano.clave
 
-        hora_dt = datetime.strptime(hora, '%H:%M')
-        hora_min = (hora_dt - timedelta(minutes=30)).strftime('%H:%M:%S')
-        hora_max = (hora_dt + timedelta(minutes=30)).strftime('%H:%M:%S')
+        periodo = body.get('indicador_tiempo', 'AM').upper()
+        if periodo not in ('AM', 'PM'):
+            periodo = 'AM'
 
-        conflicto = Cita.objects.filter(
-            fecha=fecha, hora__gte=hora_min, hora__lte=hora_max,
-        ).exclude(estado_cita__nombre__in=['Cancelada', 'No asistio'])
-        if conflicto.exists():
-            return JsonResponse({'ok': False, 'error': 'Ya existe una cita en ese horario (±30 min).'})
+        # Validar horario laboral
+        error_horario = _validar_horario_laboral(fecha, hora, periodo)
+        if error_horario:
+            return JsonResponse({'ok': False, 'error': error_horario})
 
         estado_obj = get_object_or_404(EstadoCita, clave=body.get('estado_id', 1))
         empleado_id = body.get('empleado_id')
         empleado_obj = get_object_or_404(Empleado, clave=empleado_id) if empleado_id else None
 
+        # Validar conflicto de estilista (hora exacta)
+        servicios_data = body.get('servicios', [])
+        for s in servicios_data:
+            if 'empleado_id' in s:
+                err_est = _validar_conflicto_estilista(s['empleado_id'], fecha, hora, periodo)
+                if err_est:
+                    return JsonResponse({'ok': False, 'error': err_est})
+
         cita = Cita.objects.create(
             fecha=fecha, hora=hora,
+            indicador_tiempo=periodo,
             observaciones=body.get('observaciones', ''),
             condicion_pelo=body.get('condicion_pelo', ''),
             condicion_piel=body.get('condicion_piel', ''),
@@ -1632,8 +1686,6 @@ def api_crear_cita_con_correo(request):
             empleado=empleado_obj,
             creada_desde_app=False,
         )
-
-        servicios_data = body.get('servicios', [])
         total = 0
         for s in servicios_data:
             servicio = get_object_or_404(Servicio, clave=s['servicio_id'])

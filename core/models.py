@@ -182,9 +182,14 @@ class Cita(models.Model):
     - El detalle_cita guarda por servicio qué empleado lo hace (admin/gerencia)
     - creada_desde_app: flag para que admin sepa que llegó desde la app móvil
     """
+    PERIODO_CHOICES = [('AM', 'AM'), ('PM', 'PM')]
     clave = models.AutoField(primary_key=True)
     fecha = models.DateField()
     hora = models.TimeField()
+    indicador_tiempo = models.CharField(
+        db_column='indicador_tiempo', max_length=10,
+        choices=PERIODO_CHOICES, default='AM'
+    )
     observaciones = models.TextField(blank=True, null=True)
     condicion_pelo = models.CharField(max_length=100, blank=True, null=True)
     condicion_piel = models.CharField(max_length=100, blank=True, null=True)

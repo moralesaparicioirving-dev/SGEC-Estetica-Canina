@@ -483,8 +483,15 @@ tbody tr:last-child td{border-bottom:none;}
         </div>
         <div class="form-group">
           <label class="form-label">Hora *</label>
-          <input class="form-control" id="cita-hora" type="time">
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="form-control" id="cita-hora" type="time" style="flex:1;" onchange="validarHoraCita()">
+            <select class="form-control" id="cita-periodo" style="width:90px;flex-shrink:0;" onchange="validarHoraCita()">
+              <option value="AM">☀️ AM</option>
+              <option value="PM">🌙 PM</option>
+            </select>
+          </div>
           <span class="err-msg" id="err-cita-hora">Requerido</span>
+          <span id="cita-hora-aviso" style="font-size:11px;color:#e74a3b;display:none;margin-top:3px;"></span>
         </div>
         <div class="form-group">
           <label class="form-label">Condición del Pelo</label>
@@ -1011,7 +1018,7 @@ function renderCitas(data){
     return `<tr>
       <td><strong>#${String(c.clave).padStart(3,'0')}</strong></td>
       <td>${c.fecha}</td>
-      <td>${c.hora}</td>
+      <td>${c.hora} <span style="font-size:11px;font-weight:700;color:#4e73df;">${c.indicador_tiempo||''}</span></td>
       <td><strong>${c.mascota_nombre}</strong> <small style="color:#858796">(${c.tamano_nombre||''})</small></td>
       <td>${c.cliente_nombre}</td>
       <td style="max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${srvs}">${srvs}</td>
@@ -1101,6 +1108,8 @@ function abrirModalCita(modo,data=null){
   document.getElementById('cita-id').value=data?data.clave:'';
   document.getElementById('cita-fecha').value=data?data.fecha:'';
   document.getElementById('cita-hora').value=data?data.hora:'';
+  document.getElementById('cita-periodo').value=data?data.indicador_tiempo||'AM':'AM';
+  document.getElementById('cita-hora-aviso').style.display='none';
   document.getElementById('cita-pelo').value=data?data.condicion_pelo:'';
   document.getElementById('cita-piel').value=data?data.condicion_piel:'';
   document.getElementById('cita-obs').value=data?data.observaciones:'';
@@ -1141,7 +1150,7 @@ function verCita(pk){
     <div class="detail-item"><div class="detail-key">ID</div><div class="detail-val">#${String(c.clave).padStart(3,'0')}</div></div>
     <div class="detail-item"><div class="detail-key">Estado</div><div class="detail-val">${c.estado}</div></div>
     <div class="detail-item"><div class="detail-key">Fecha</div><div class="detail-val">${c.fecha}</div></div>
-    <div class="detail-item"><div class="detail-key">Hora</div><div class="detail-val">${c.hora}</div></div>
+    <div class="detail-item"><div class="detail-key">Hora</div><div class="detail-val">${c.hora} ${c.indicador_tiempo||''}</div></div>
     <div class="detail-item"><div class="detail-key">Mascota</div><div class="detail-val">${c.mascota_nombre} (${c.tamano_nombre})</div></div>
     <div class="detail-item"><div class="detail-key">Dueño</div><div class="detail-val">${c.cliente_nombre}</div></div>
     <div class="detail-item"><div class="detail-key">Condición Pelo</div><div class="detail-val">${c.condicion_pelo||'—'}</div></div>
@@ -1154,6 +1163,22 @@ function verCita(pk){
 function editarCita(pk){const c=allCitas.find(x=>x.clave===pk);if(c)abrirModalCita('editar',c);}
 function eliminarCita(pk,label){currentBajaId=pk;document.getElementById('eliminar-cita-label').textContent=label;document.getElementById('modalCitaEliminar').classList.add('open');}
 
+async function validarHoraCita(){
+  const hora=document.getElementById('cita-hora').value;
+  const periodo=document.getElementById('cita-periodo').value;
+  const fecha=document.getElementById('cita-fecha').value;
+  const aviso=document.getElementById('cita-hora-aviso');
+  if(!hora||!fecha){aviso.style.display='none';return;}
+  // Sugerencia automática AM/PM según la hora ingresada
+  const [h]=hora.split(':').map(Number);
+  if(h>=12&&periodo==='AM'&&h!==0){
+    aviso.textContent='⚠️ Son las '+hora+' — ¿Querías PM?';aviso.style.display='block';
+  } else if(h<12&&periodo==='PM'){
+    aviso.textContent='⚠️ Son las '+hora+' — ¿Querías AM?';aviso.style.display='block';
+  } else {
+    aviso.style.display='none';
+  }
+}
 async function guardarCita(){
   const mascotaId=document.getElementById('cita-mascota').value;
   const fecha=document.getElementById('cita-fecha').value;
@@ -1167,7 +1192,8 @@ async function guardarCita(){
   else{document.getElementById('err-cita-servicios').style.display='none';}
   if(!valid) return;
   const pk=document.getElementById('cita-id').value;
-  const body={fecha,hora,observaciones:document.getElementById('cita-obs').value.trim(),condicion_pelo:document.getElementById('cita-pelo').value.trim(),condicion_piel:document.getElementById('cita-piel').value.trim(),mascota_id:parseInt(mascotaId),estado_id:parseInt(document.getElementById('cita-estado').value),servicios};
+  const periodo=document.getElementById('cita-periodo').value;
+  const body={fecha,hora,indicador_tiempo:periodo,observaciones:document.getElementById('cita-obs').value.trim(),condicion_pelo:document.getElementById('cita-pelo').value.trim(),condicion_piel:document.getElementById('cita-piel').value.trim(),mascota_id:parseInt(mascotaId),estado_id:parseInt(document.getElementById('cita-estado').value),servicios};
   const r=pk?await apiFetch('/api/citas/'+pk,{method:'PUT',body}):await apiFetch('/api/citas',{method:'POST',body});
   if(r.ok){
     cerrarModal('modalCita');

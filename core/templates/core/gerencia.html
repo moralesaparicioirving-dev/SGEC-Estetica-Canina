@@ -425,7 +425,14 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
             </div>
             <div class="form-group">
               <label class="form-label">Hora <span class="req">*</span></label>
-              <input type="time" class="form-control" id="nc-hora">
+              <div style="display:flex;gap:8px;">
+                <input type="time" class="form-control" id="nc-hora" style="flex:1" onchange="validarHoraNC()">
+                <select class="form-control" id="nc-periodo" style="width:90px;flex-shrink:0" onchange="validarHoraNC()">
+                  <option value="AM">☀️ AM</option>
+                  <option value="PM">🌙 PM</option>
+                </select>
+              </div>
+              <span id="nc-hora-aviso" style="font-size:11px;color:var(--red);display:none;margin-top:3px;"></span>
             </div>
             <div class="form-group">
               <label class="form-label">Estado inicial <span class="req">*</span></label>
@@ -838,7 +845,15 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
     <div class="modal-body">
       <div class="form-grid">
         <div class="form-group"><label class="form-label">Fecha <span class="req">*</span></label><input type="date" class="form-control" id="ec-fecha"></div>
-        <div class="form-group"><label class="form-label">Hora <span class="req">*</span></label><input type="time" class="form-control" id="ec-hora"></div>
+        <div class="form-group"><label class="form-label">Hora <span class="req">*</span></label>
+          <div style="display:flex;gap:8px;">
+            <input type="time" class="form-control" id="ec-hora" style="flex:1">
+            <select class="form-control" id="ec-periodo" style="width:90px;flex-shrink:0">
+              <option value="AM">☀️ AM</option>
+              <option value="PM">🌙 PM</option>
+            </select>
+          </div>
+        </div>
         <div class="form-group"><label class="form-label">Estado <span class="req">*</span></label><select class="form-control" id="ec-estado"></select></div>
         <div class="form-group"><label class="form-label">Estilista principal</label><select class="form-control" id="ec-estilista"><option value="">— Sin asignar —</option></select></div>
         <div class="form-group"><label class="form-label">Condición pelo</label><input class="form-control" id="ec-pelo"></div>
@@ -1054,6 +1069,8 @@ async function initNuevaCita(){
   selEst.innerHTML=catEstadosCita.map(e=>`<option value="${e.clave}">${e.nombre}</option>`).join('');
   // default fecha = hoy
   document.getElementById('nc-fecha').value=new Date().toISOString().split('T')[0];
+  document.getElementById('nc-periodo').value='AM';
+  document.getElementById('nc-hora-aviso').style.display='none';
   ncServiciosRows=[];
   renderServiciosNC();
 }
@@ -1145,12 +1162,28 @@ function limpiarNuevaCita(){
   document.getElementById('nc-mascota-info').style.display='none';
   document.getElementById('nc-fecha').value=new Date().toISOString().split('T')[0];
   document.getElementById('nc-hora').value='';
+  document.getElementById('nc-periodo').value='AM';
+  document.getElementById('nc-hora-aviso').style.display='none';
   document.getElementById('nc-obs').value='';
   document.getElementById('nc-pelo').value='';
   document.getElementById('nc-piel').value='';
   ncServiciosRows=[];renderServiciosNC();
 }
 
+function validarHoraNC(){
+  const hora=document.getElementById('nc-hora').value;
+  const periodo=document.getElementById('nc-periodo').value;
+  const aviso=document.getElementById('nc-hora-aviso');
+  if(!hora){aviso.style.display='none';return;}
+  const [h]=hora.split(':').map(Number);
+  if(h>=12&&periodo==='AM'&&h!==0){
+    aviso.textContent='⚠️ '+hora+' — ¿Querías seleccionar PM?';aviso.style.display='block';
+  } else if(h<12&&periodo==='PM'){
+    aviso.textContent='⚠️ '+hora+' — ¿Querías seleccionar AM?';aviso.style.display='block';
+  } else {
+    aviso.style.display='none';
+  }
+}
 async function guardarNuevaCita(){
   const mascota_id=document.getElementById('nc-mascota').value;
   const fecha=document.getElementById('nc-fecha').value;
@@ -1161,7 +1194,8 @@ async function guardarNuevaCita(){
   const servicios=ncServiciosRows.filter(r=>r.servicio_id).map(r=>({servicio_id:parseInt(r.servicio_id),empleado_id:r.empleado_id?parseInt(r.empleado_id):null})).filter(r=>r.servicio_id);
   if(!servicios.length)return toast('Selecciona servicio en cada fila','err');
   const empleado_id=document.getElementById('nc-estilista').value;
-  const body={mascota_id:parseInt(mascota_id),fecha,hora,estado_id:parseInt(estado_id),observaciones:document.getElementById('nc-obs').value,condicion_pelo:document.getElementById('nc-pelo').value,condicion_piel:document.getElementById('nc-piel').value,servicios,empleado_id:empleado_id?parseInt(empleado_id):null};
+  const periodo=document.getElementById('nc-periodo').value;
+  const body={mascota_id:parseInt(mascota_id),fecha,hora,indicador_tiempo:periodo,estado_id:parseInt(estado_id),observaciones:document.getElementById('nc-obs').value,condicion_pelo:document.getElementById('nc-pelo').value,condicion_piel:document.getElementById('nc-piel').value,servicios,empleado_id:empleado_id?parseInt(empleado_id):null};
   const btn=document.getElementById('btnGuardarCita');
   btn.disabled=true;btn.textContent='⏳ Guardando...';
   try{
@@ -1213,7 +1247,7 @@ function renderCitas(rows){
   document.querySelector('#tblCitas tbody').innerHTML=rows.length
     ?rows.map(c=>`<tr>
       <td style="color:var(--text3)">#${c.clave}</td>
-      <td>${c.fecha}</td><td>${c.hora}</td>
+      <td>${c.fecha}</td><td>${c.hora} <span style="font-size:10px;font-weight:800;color:var(--accent2)">${c.indicador_tiempo||''}</span></td>
       <td><strong style="color:var(--text)">${c.cliente_nombre}</strong></td>
       <td>${c.mascota_nombre}</td>
       <td style="font-size:12px">${c.empleado_nombre||'—'}</td>
@@ -1236,7 +1270,7 @@ function verCita(id){
     <div class="form-grid">
       <div class="form-group"><label class="form-label">Cliente</label><div style="color:var(--text);font-size:14px">${c.cliente_nombre}</div></div>
       <div class="form-group"><label class="form-label">Mascota</label><div style="color:var(--text);font-size:14px">${c.mascota_nombre} (${c.tamano_nombre})</div></div>
-      <div class="form-group"><label class="form-label">Fecha y Hora</label><div style="color:var(--text);font-size:14px">${c.fecha} a las ${c.hora}</div></div>
+      <div class="form-group"><label class="form-label">Fecha y Hora</label><div style="color:var(--text);font-size:14px">${c.fecha} a las ${c.hora} <strong style="color:var(--accent2)">${c.indicador_tiempo||''}</strong></div></div>
       <div class="form-group"><label class="form-label">Estilista</label><div style="color:var(--text);font-size:14px">${c.empleado_nombre||'—'}</div></div>
       <div class="form-group"><label class="form-label">Estado</label>${badgeEstado(c.estado)}</div>
       <div class="form-group"><label class="form-label">Origen</label><span class="badge ${c.creada_desde_app?'badge-purple':'badge-blue'}">${c.creada_desde_app?'App Móvil':'Web'}</span></div>
@@ -1255,6 +1289,7 @@ function editarCita(id){
   document.getElementById('editCitaNum').textContent=`#${id}`;
   document.getElementById('ec-fecha').value=c.fecha;
   document.getElementById('ec-hora').value=c.hora;
+  document.getElementById('ec-periodo').value=c.indicador_tiempo||'AM';
   document.getElementById('ec-pelo').value=c.condicion_pelo||'';
   document.getElementById('ec-piel').value=c.condicion_piel||'';
   document.getElementById('ec-obs').value=c.observaciones||'';
@@ -1273,7 +1308,8 @@ async function guardarEditCita(){
   const estado_id=document.getElementById('ec-estado').value;
   if(!fecha||!hora||!estado_id)return toast('Completa los campos obligatorios','err');
   const cOrig=allCitas.find(x=>x.clave===editandoCitaId);
-  const body={fecha,hora,estado_id:parseInt(estado_id),mascota_id:cOrig.mascota_id,observaciones:document.getElementById('ec-obs').value,condicion_pelo:document.getElementById('ec-pelo').value,condicion_piel:document.getElementById('ec-piel').value,servicios:cOrig.servicios.map(s=>({servicio_id:s.servicio_id,empleado_id:s.empleado_id}))};
+  const ecPeriodo=document.getElementById('ec-periodo').value;
+  const body={fecha,hora,indicador_tiempo:ecPeriodo,estado_id:parseInt(estado_id),mascota_id:cOrig.mascota_id,observaciones:document.getElementById('ec-obs').value,condicion_pelo:document.getElementById('ec-pelo').value,condicion_piel:document.getElementById('ec-piel').value,servicios:cOrig.servicios.map(s=>({servicio_id:s.servicio_id,empleado_id:s.empleado_id}))};
   const emp=document.getElementById('ec-estilista').value;if(emp)body.empleado_id=parseInt(emp);
   const btn=document.getElementById('btnGuardarEdit');btn.disabled=true;btn.textContent='⏳ Guardando...';
   try{
@@ -1729,7 +1765,7 @@ async function loadRepIngresos(){
 async function loadRepCitas(){
   const r=await fetch('/api/gerencia/reporte/citas');const d=await r.json();
   document.querySelector('#tblRepCitas tbody').innerHTML=(d.data||[]).length
-    ?d.data.map(c=>`<tr><td style="color:var(--text3)">#${c.clave}</td><td>${c.fecha}</td><td>${c.hora}</td><td>${c.cliente}</td><td>${c.mascota}</td><td style="font-size:12px;color:var(--text2);max-width:180px">${c.servicios||'—'}</td><td>${c.empleado}</td><td>${badgeEstado(c.estado)}</td><td style="color:var(--green);font-weight:700">${fmtMoney(c.total)}</td></tr>`).join('')
+    ?d.data.map(c=>`<tr><td style="color:var(--text3)">#${c.clave}</td><td>${c.fecha}</td><td>${c.hora} <strong>${c.indicador_tiempo||''}</strong></td><td>${c.cliente}</td><td>${c.mascota}</td><td style="font-size:12px;color:var(--text2);max-width:180px">${c.servicios||'—'}</td><td>${c.empleado}</td><td>${badgeEstado(c.estado)}</td><td style="color:var(--green);font-weight:700">${fmtMoney(c.total)}</td></tr>`).join('')
     :'<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text3)">Sin datos</td></tr>';
 }
 
