@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # ── SEGURIDAD ─────────────────────────────────────────────────────────────────
 SECRET_KEY = 'django-insecure-cambia-esta-clave-en-produccion-!@#$%^&*()'
-DEBUG = False #a ver q sale con esta chingadera 
+DEBUG = True #a ver q sale con esta chingadera 
 
 # Permite conexión desde navegador, emulador Android y dispositivos reales en la misma red
 # ALLOWED_HOSTS = ['192.168.1.5', '127.0.0.1', 'localhost'] ORIGINAL
