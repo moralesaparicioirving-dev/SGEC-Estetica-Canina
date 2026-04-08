@@ -13,6 +13,8 @@ class AgendarCitaScreen extends StatefulWidget {
 class _AgendarCitaScreenState extends State<AgendarCitaScreen> {
   int? _mascotaId;
   int? _servicioId;
+  int? _estilistaId; // Puede ser null porque es opcional
+  List<Map<String, dynamic>> _estilistas = [];
   DateTime? _fecha;
   TimeOfDay? _hora;
   final _notasController = TextEditingController();
@@ -32,9 +34,13 @@ class _AgendarCitaScreenState extends State<AgendarCitaScreen> {
     final api = ApiService();
     final mascotas = await api.obtenerMisMascotas();
     final servicios = await api.obtenerServicios();
+    final estilistas = await api.obtenerEstilistas(); 
+    
     setState(() {
       _misMascotas = mascotas;
       _servicios = servicios;
+      // Hacemos el cast aquí para que Dart esté feliz:
+      _estilistas = List<Map<String, dynamic>>.from(estilistas); 
       _loading = false;
     });
   }
@@ -88,22 +94,35 @@ class _AgendarCitaScreenState extends State<AgendarCitaScreen> {
     final fechaStr = DateFormat('yyyy-MM-dd').format(_fecha!);
     final horaStr = "${_hora!.hour.toString().padLeft(2, '0')}:${_hora!.minute.toString().padLeft(2, '0')}";
 
-    final resultado = await ApiService().agendarCita(
-      _mascotaId!, 
-      _servicioId!, 
-      fechaStr, 
-      horaStr,
-      _notasController.text
-    );
+    // 1. ARMAMOS LOS DATOS EXACTAMENTE COMO DJANGO LOS ESPERA
+    final Map<String, dynamic> datosCita = {
+      "fecha": fechaStr,
+      "hora": horaStr,
+      "mascota_id": _mascotaId,
+      "empleado_id": _estilistaId,
+      "observaciones": _notasController.text,
+      "desde_app": true, 
+      "servicios": [
+        {
+          "servicio_id": _servicioId 
+        }
+      ]
+    };
 
-    setState(() => _guardando = false);
+    // 2. ENVIAMOS EL DICCIONARIO AL API SERVICE
+    final resultado = await ApiService().agendarCita(datosCita);
+    
+    if (mounted) setState(() => _guardando = false);
 
-    if (resultado['exito']) {
-      // El ID/Clave de la cita servirá como folio
-      final folio = resultado['data']['clave']?.toString() ?? resultado['data']['id']?.toString() ?? "000";
+    // 3. LEEMOS LA RESPUESTA CORRECTAMENTE ("ok" y "clave")
+    if (resultado['ok'] == true) {
+      final folio = resultado['clave']?.toString() ?? "000";
       _mostrarTicket(folio);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Error al agendar cita')));
+      final errorMsg = resultado['error'] ?? 'Error al agendar cita en el servidor.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMsg), backgroundColor: Colors.red)
+      );
     }
   }
 
@@ -130,6 +149,7 @@ class _AgendarCitaScreenState extends State<AgendarCitaScreen> {
                   onChanged: (v) => setState(() => _mascotaId = v),
                 ),
                 const SizedBox(height: 20),
+                
                 _buildHeader("2. ¿Qué servicio necesita?"),
                 DropdownButtonFormField<int>(
                   value: _servicioId,
@@ -138,6 +158,8 @@ class _AgendarCitaScreenState extends State<AgendarCitaScreen> {
                   onChanged: (v) => setState(() => _servicioId = v),
                 ),
                 const SizedBox(height: 20),
+                
+                // --- CORRECCIÓN: BOTONES DE FECHA Y HORA JUNTOS ---
                 _buildHeader("3. Fecha y Hora"),
                 Row(
                   children: [
@@ -165,13 +187,38 @@ class _AgendarCitaScreenState extends State<AgendarCitaScreen> {
                   ],
                 ),
                 const SizedBox(height: 20),
-                _buildHeader("4. Notas especiales (Opcional)"),
+
+                // --- CORRECCIÓN: DROPDOWN DE ESTILISTA SEPARADO ---
+                _buildHeader("4. Estilista (No obligatorio)"),
+                DropdownButtonFormField<int>(
+                  value: _estilistaId,
+                  decoration: _inputStyle(Icons.person_outline).copyWith(
+                    hintText: "Cualquier estilista disponible",
+                  ),
+                  items: _estilistas.isEmpty 
+                    ? null 
+                    : [
+                        const DropdownMenuItem<int>(
+                          value: null,
+                          child: Text("Sin preferencia (Automático)"),
+                        ),
+                        ..._estilistas.map((e) => DropdownMenuItem<int>(
+                          value: e['clave'],
+                          child: Text(e['nombre']),
+                        )),
+                      ],
+                  onChanged: (val) => setState(() => _estilistaId = val),
+                ),
+                const SizedBox(height: 20),
+                
+                _buildHeader("5. Notas especiales (Opcional)"),
                 TextField(
                   controller: _notasController,
                   maxLines: 3,
                   decoration: _inputStyle(Icons.note_add).copyWith(hintText: "Ej: Mi perro es nervioso con el secador..."),
                 ),
                 const SizedBox(height: 40),
+                
                 SizedBox(
                   width: double.infinity,
                   height: 55,

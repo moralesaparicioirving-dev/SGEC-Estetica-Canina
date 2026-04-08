@@ -493,6 +493,21 @@ class _ListaCitasState extends State<_ListaCitas> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                
+                // === AQUÍ INYECTAMOS TU BLOQUE DE CÓDIGO ===
+                Row(
+                  children: [
+                    const Icon(Icons.face, size: 16, color: Colors.grey),
+                    const SizedBox(width: 8),
+                    Text(
+                      "Estilista: ${cita['empleado_nombre'] ?? 'Por asignar'}",
+                      style: GoogleFonts.poppins(fontSize: 13, color: Colors.black87),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // ============================================
+
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -690,9 +705,14 @@ class _FormularioNuevaMascotaState extends State<_FormularioNuevaMascota> {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      final clienteIdStr = prefs.getString('user_id'); 
-      if (clienteIdStr == null) throw Exception("Error de sesión");
       
+      // --- LA CORRECCIÓN ESTÁ AQUÍ ---
+      // Buscamos el ID en todas las llaves posibles (igual que hicimos en obtenerMisMascotas)
+      final clienteIdStr = prefs.getString('cliente_id') 
+                        ?? prefs.getString('user_id') 
+                        ?? prefs.getInt('cliente_id')?.toString();
+                        
+      if (clienteIdStr == null) throw Exception("Error de sesión. Vuelve a iniciar sesión.");
       final clienteId = int.parse(clienteIdStr);
 
       final body = {

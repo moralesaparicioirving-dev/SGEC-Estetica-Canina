@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
   // Dirección IP del servidor Django
-  static const String baseUrl = 'http://192.168.0.9:8000/api';
+  static const String baseUrl = 'http://192.168.0.2:8000/api';
 
   // --- 1. LOGIN TRABAJADOR (Restaurado a versión original) ---
   Future<Map<String, dynamic>> iniciarSesion(String usuario, String password) async {
@@ -48,7 +48,7 @@ class ApiService {
     }
   }
 
-  // --- 3. MASCOTAS (RF 1 & 2) ---
+
   // --- 3. MASCOTAS (RF 1 & 2) ---
 Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
   try {
@@ -62,6 +62,11 @@ Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
 
     // CAMBIO AQUÍ: Usamos cliente_id para que Django lo reconozca
     final url = Uri.parse('$baseUrl/mascotas/?cliente_id=$clienteId');
+
+    // --- MODO DETECTIVE ---
+      print('🕵️ URL EXACTA QUE ESTOY LLAMANDO: $url');
+      print('🕵️ ID DEL CLIENTE EN PREFS: $clienteId');
+      // ----------------------
     
     final respuesta = await http.get(url);
     if (respuesta.statusCode == 200) {
@@ -112,30 +117,27 @@ Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
     } catch (e) { return []; }
   }
 
-  Future<Map<String, dynamic>> agendarCita(int mascotaId, int servicioId, String fecha, String hora, String notas) async {
+  // --- AGENDAR CITA ---
+  Future<Map<String, dynamic>> agendarCita(Map<String, dynamic> body) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final clienteId = prefs.getString('cliente_id') ?? prefs.getInt('cliente_id')?.toString();
-      
       final url = Uri.parse('$baseUrl/citas/');
       final respuesta = await http.post(
         url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          "cliente": int.parse(clienteId!),
-          "mascota": mascotaId,
-          "servicio": servicioId,
-          "fecha": fecha,
-          "hora": hora,
-          "notas_especiales": notas,
-          "estado": 1 // Estado inicial (Pendiente)
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(body), // Convertimos el Map a JSON
       );
-      if (respuesta.statusCode >= 200 && respuesta.statusCode < 300) {
-        return {"exito": true, "data": jsonDecode(respuesta.body)};
+
+      if (respuesta.statusCode == 200 || respuesta.statusCode == 201) {
+        return jsonDecode(respuesta.body);
+      } else {
+        return {'ok': false, 'error': 'Error del servidor: HTTP ${respuesta.statusCode}'};
       }
-      return {"exito": false, "error": "Error del servidor"};
-    } catch (e) { return {"exito": false, "error": "Error de conexión"}; }
+    } catch (e) {
+      return {'ok': false, 'error': 'Error de conexión: $e'};
+    }
   }
 
   // --- 5. HISTORIAL DE PAGOS (Recuperada para client_home_screen) ---
@@ -181,19 +183,42 @@ Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
 
   Future<bool> actualizarEstadoCita(int idCita, int nuevoEstadoId) async {
     try {
-      // Corregido: Agregamos /estado/ al final como lo indica el backend
       final url = Uri.parse('$baseUrl/citas/$idCita/estado/');
-      final respuesta = await http.patch(
+      
+      // --- PRINTS DETECTIVES ---
+      print('🚀 INTENTANDO CAMBIAR ESTADO DE LA CITA: $idCita');
+      print('🚀 NUEVO ESTADO SOLICITADO: $nuevoEstadoId');
+      print('🚀 URL: $url');
+      
+      // CAMBIO 1: Ahora usamos http.post en lugar de http.patch
+      final respuesta = await http.post(
         url,
         headers: {
           'Content-Type': 'application/json', 
           'Accept': 'application/json'
         },
-        body: jsonEncode({"estado": nuevoEstadoId}),
+        // CAMBIO 2: Cambiamos "estado" por "estado_id" para que Django lo entienda
+        body: jsonEncode({"estado_id": nuevoEstadoId}), 
       );
       
-      return respuesta.statusCode == 200 || respuesta.statusCode == 204;
+      // --- PRINTS DETECTIVES ---
+      print('📥 RESPUESTA DE RED (CÓDIGO): ${respuesta.statusCode}');
+      print('📥 RESPUESTA DE DJANGO (CUERPO): ${respuesta.body}');
+
+      if (respuesta.statusCode == 200 || respuesta.statusCode == 201) {
+        // CAMBIO 3: Abrimos el paquete que mandó Django para ver si realmente dijo "ok": true
+        final datos = jsonDecode(respuesta.body);
+        if (datos['ok'] == true) {
+            print('✅ ¡CAMBIO DE ESTADO EXITOSO!');
+            return true;
+        } else {
+            print('❌ DJANGO RECHAZÓ EL CAMBIO: ${datos['error']}');
+            return false;
+        }
+      }
+      return false;
     } catch (e) { 
+      print('❌ ERROR EN LA APP MÓVIL: $e');
       return false; 
     }
   }
@@ -308,6 +333,59 @@ Future<List<Map<String, dynamic>>> obtenerMisMascotas() async {
       }
     } catch (e) {
       return {'ok': false, 'error': 'Error de conexión al agendar cita: $e'};
+    }
+  }
+
+  // --- NUEVA FUNCIÓN: OBTENER ESTILISTAS ---
+  Future<List<dynamic>> obtenerEstilistas() async {
+    try {
+      final url = Uri.parse('$baseUrl/estilistas/'); // Asegúrate de que termine en /
+      final respuesta = await http.get(url, headers: {'Accept': 'application/json'});
+      
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        if (datos['ok'] == true) {
+          return datos['data'];
+        }
+      }
+      return [];
+    } catch (e) {
+      print("Error al obtener estilistas: $e");
+      return [];
+    }
+  }
+
+  // --- OBTENER CITAS PENDIENTES DEL ESTILISTA ---
+  Future<List<dynamic>> obtenerCitasEstilista(int empleadoId) async {
+    try {
+      // Sin el parámetro "historial", Django sabe que es la Agenda
+      final url = Uri.parse('$baseUrl/estilista/citas/?empleado_id=$empleadoId');
+      final respuesta = await http.get(url, headers: {'Accept': 'application/json'});
+      
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        return datos['ok'] == true ? datos['data'] : [];
+      }
+      return [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // --- OBTENER HISTORIAL / JORNADA DEL ESTILISTA ---
+  Future<List<dynamic>> obtenerJornadaEstilista(int empleadoId) async {
+    try {
+      // Le agregamos &historial=1 al final de la URL, ¡esa es la llave mágica!
+      final url = Uri.parse('$baseUrl/estilista/citas/?empleado_id=$empleadoId&historial=1');
+      final respuesta = await http.get(url, headers: {'Accept': 'application/json'});
+      
+      if (respuesta.statusCode == 200) {
+        final datos = jsonDecode(respuesta.body);
+        return datos['ok'] == true ? datos['data'] : [];
+      }
+      return [];
+    } catch (e) {
+      return [];
     }
   }
 }

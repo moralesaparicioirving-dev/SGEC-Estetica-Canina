@@ -231,7 +231,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           }
                         }
 
-                        // Indicador visual de carga (opcional)
+                        // Indicador visual de carga
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('Conectando...'), duration: Duration(seconds: 1)),
                         );
@@ -267,21 +267,31 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           );
 
-                          // 4. Redirección y guardado de ID basado en el rol exacto de views.py
+                          // 4. Redirección y guardado de datos
                           if (rol == 'estilista' || rol == 'admin' || rol == 'gerencia') {
-                            // Si es trabajador, guardamos su empleado_id
-                            if (respuesta.containsKey('empleado_id')) {
-                              await prefs.setString('empleado_id', respuesta['empleado_id'].toString());
-                            }
                             
+                            // --- ESCUDO PARA ATRAPAR EL ID DEL TRABAJADOR ---
+                            await prefs.setString('user_type', 'worker');
+                            
+                            // Buscamos el ID en cualquier llave posible que Django haya mandado
+                            final dynamic rawId = respuesta['empleado_id'] ?? respuesta['clave'] ?? respuesta['id'] ?? respuesta['empleado'];
+                            
+                            // Lo convertimos a número entero de forma totalmente segura
+                            final int idEmpleado = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '0') ?? 0;
+                            
+                            await prefs.setInt('empleado_id', idEmpleado); 
+                            await prefs.setString('empleado_nombre', respuesta['nombre'] ?? 'Estilista');
+                            // ------------------------------------------------
+
                             if (context.mounted) {
                               Navigator.pushReplacement(
                                 context,
                                 MaterialPageRoute(builder: (context) => const WorkerHomeScreen()),
                               );
                             }
+                            
                           } else if (rol == 'cliente') {
-                            // Si es cliente, guardamos su clave (que es su id de cliente)
+                            // Lógica original de cliente
                             if (respuesta.containsKey('clave')) {
                               await prefs.setString('cliente_id', respuesta['clave'].toString());
                             } else if (respuesta.containsKey('cliente_id')) {

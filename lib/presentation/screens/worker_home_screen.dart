@@ -69,7 +69,7 @@ class _AgendaView extends StatefulWidget {
 
 class _AgendaViewState extends State<_AgendaView> {
   final ApiService _apiService = ApiService();
-  bool _isLoading = true;
+  bool _isLoading = true; // Mantenemos _isLoading por compatibilidad
   List<dynamic> _citas = [];
 
   @override
@@ -78,33 +78,28 @@ class _AgendaViewState extends State<_AgendaView> {
     _cargarCitas();
   }
 
-Future<void> _cargarCitas() async {
+  // --- NUEVO MÉTODO AJUSTADO ---
+  Future<void> _cargarCitas() async {
     setState(() => _isLoading = true);
-    final api = ApiService();
-
-    // Descargamos las citas y el catálogo
-    final citasRecibidas = await api.obtenerCitas();
-    final catalogo = await api.obtenerServicios(); 
-
-    // Cruzamos los datos para inyectar la duración
-    for (var cita in citasRecibidas) {
-      if (cita['servicios'] != null) {
-        for (var servicioCita in cita['servicios']) {
-          if (servicioCita['duracion'] == null) {
-            final servicioEncontrado = catalogo.firstWhere(
-              (s) => s['clave'] == servicioCita['id'], 
-              orElse: () => <String, dynamic>{}
-            );
-            servicioCita['duracion'] = servicioEncontrado['tiempoestimado'] ?? '--';
-          }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getInt('empleado_id');
+      
+      if (id != null) {
+        final citas = await _apiService.obtenerCitasEstilista(id);
+        if (mounted) {
+          setState(() {
+            _citas = citas;
+            _isLoading = false;
+          });
         }
+      } else {
+        // Si no hay ID, detenemos el cargador
+        if (mounted) setState(() => _isLoading = false);
       }
+    } catch (e) {
+      if (mounted) setState(() => _isLoading = false);
     }
-
-    setState(() {
-      _citas = citasRecibidas; // ¡CORREGIDO! Usamos _citas en lugar de _citasDelDia
-      _isLoading = false;
-    });
   }
 
   Future<void> _cambiarEstado(int idCita, int nuevoEstadoId, String nombreEstado) async {
@@ -120,7 +115,7 @@ Future<void> _cargarCitas() async {
           const SnackBar(content: Text('¡Estado actualizado!'), backgroundColor: Colors.green),
         );
       }
-      _cargarCitas();
+      _cargarCitas(); // Recargamos usando la nueva función
     } else {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -166,16 +161,16 @@ Future<void> _cargarCitas() async {
               itemBuilder: (context, index) {
                 final cita = _citas[index];
                 
-                // ¡AQUÍ ESTÁ LA CORRECCIÓN! Buscamos la palabra 'clave'
                 final dynamic rawId = cita['clave'];
                 final int idCita = rawId != null ? int.tryParse(rawId.toString()) ?? 0 : 0;
                 
-                final nombreMascota = cita['mascota_nombre'] ?? cita['mascota_id'].toString(); 
+                final nombreMascota = cita['mascota_nombre'] ?? cita['mascota_id']?.toString() ?? 'Mascota'; 
                 final fecha = cita['fecha'] ?? 'Sin fecha';
                 final hora = cita['hora'] ?? 'Sin hora';
-                
-                // ¡AQUÍ ESTÁ LA CORRECCIÓN! Buscamos la palabra 'estado'
                 final estadoActual = cita['estado'] ?? 'Desconocido';
+
+                // Si tu API también devuelve los nombres de los servicios como mencionaste
+                final serviciosNombres = cita['servicios_nombres'] ?? 'Servicio general';
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -199,6 +194,7 @@ Future<void> _cargarCitas() async {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Mascota: $nombreMascota', style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16)),
+                              Text('Servicios: $serviciosNombres', style: GoogleFonts.poppins(color: Colors.black87, fontSize: 13)),
                               Text('Fecha: $fecha - Hora: $hora', style: GoogleFonts.poppins(color: Colors.grey.shade600, fontSize: 13)),
                               const SizedBox(height: 4),
                               Text('Estado: $estadoActual', style: GoogleFonts.poppins(color: Colors.orange.shade800, fontSize: 13, fontWeight: FontWeight.w600)),
@@ -217,13 +213,12 @@ Future<void> _cargarCitas() async {
                               return;
                             }
                             
-                            // ¡AQUÍ ESTÁ LA MAGIA! Nombres de acuerdo a los IDs reales de tu BD
                             String nombre = '';
                             switch(nuevoEstadoId) {
                               case 1: nombre = 'Pendiente'; break;
                               case 2: nombre = 'Confirmada'; break;
-                              case 3: nombre = 'En Proceso'; break;   // ID 3 real
-                              case 4: nombre = 'Completada'; break;   // ID 4 real
+                              case 3: nombre = 'En Proceso'; break;
+                              case 4: nombre = 'Completada'; break;
                               case 6: nombre = 'Reprogramada'; break;
                             }
                             _cambiarEstado(idCita, nuevoEstadoId, nombre);
@@ -253,7 +248,7 @@ Future<void> _cargarCitas() async {
 // PANTALLA 2: HISTORIAL
 // -----------------------------------------------------------------------------
 class _HistorialView extends StatefulWidget {
-  const _HistorialView();
+  const _HistorialView({Key? key}) : super(key: key);
 
   @override
   State<_HistorialView> createState() => _HistorialViewState();
@@ -272,13 +267,51 @@ class _HistorialViewState extends State<_HistorialView> {
 
   Future<void> _cargarHistorial() async {
     setState(() => _isLoading = true);
-    final citasRecibidas = await _apiService.obtenerCitas();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getInt('empleado_id');
+      
+      if (id != null) {
+        // Asumiendo que tu función obtenerJornadaEstilista también trae el historial si le pasas el parámetro correcto, 
+        // o si tienes una función específica para el historial úsala aquí.
+        final historial = await _apiService.obtenerJornadaEstilista(id); 
+        if (mounted) {
+          setState(() {
+            _citasCompletadas = historial;
+            _isLoading = false;
+          });
+        }
+      } else {
+        if (mounted) setState(() => _isLoading = false);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  // --- NUEVA FUNCIÓN PARA CAMBIAR EL ESTADO ---
+  Future<void> _cambiarEstadoCita(int idCita, int nuevoEstadoId) async {
+    // Mostramos un indicador de carga rápido en pantalla
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Actualizando estado...'), duration: Duration(seconds: 1)),
+    );
+
+    bool exito = await _apiService.actualizarEstadoCita(idCita, nuevoEstadoId);
     
-    setState(() {
-      // Usamos la llave 'estado' aquí también
-      _citasCompletadas = citasRecibidas.where((cita) => cita['estado_id'] == 3 || cita['estado'] == 'Completado').toList(); 
-      _isLoading = false;
-    });
+    if (exito) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('¡Estado corregido exitosamente!'), backgroundColor: Colors.green),
+        );
+        _cargarHistorial(); // Recargamos la lista automáticamente
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Error al cambiar el estado.'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   @override
@@ -293,7 +326,7 @@ class _HistorialViewState extends State<_HistorialView> {
             Icon(Icons.history, size: 80, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             Text(
-              'Aún no has completado servicios.',
+              'No hay historial disponible.',
               style: GoogleFonts.poppins(fontSize: 18, color: Colors.grey.shade600),
             ),
           ],
@@ -307,30 +340,93 @@ class _HistorialViewState extends State<_HistorialView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Servicios Completados',
+            'Historial de Servicios',
             style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87),
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: ListView.builder(
-              itemCount: _citasCompletadas.length,
-              itemBuilder: (context, index) {
-                final cita = _citasCompletadas[index];
-                final nombreMascota = cita['mascota_nombre'] ?? cita['mascota_id'].toString(); 
-                final fecha = cita['fecha'] ?? 'Sin fecha';
-                
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  color: Colors.green.shade50,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                  elevation: 1,
-                  child: ListTile(
-                    leading: const Icon(Icons.check_circle, color: Colors.green, size: 36),
-                    title: Text('Mascota: $nombreMascota', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-                    subtitle: Text('Completado el $fecha', style: GoogleFonts.poppins(fontSize: 13)),
-                  ),
-                );
-              },
+            // Agregamos RefreshIndicator para que puedan arrastrar hacia abajo para recargar
+            child: RefreshIndicator(
+              onRefresh: _cargarHistorial,
+              child: ListView.builder(
+                itemCount: _citasCompletadas.length,
+                itemBuilder: (context, index) {
+                  final cita = _citasCompletadas[index];
+                  final idCita = cita['clave']; // Asegúrate de que tu backend manda 'clave'
+                  final nombreMascota = cita['mascota_nombre'] ?? 'Mascota'; 
+                  final fecha = cita['fecha'] ?? 'Sin fecha';
+                  final estadoActual = cita['estado'] ?? 'Completada';
+
+                  // Lógica visual dependiendo del estado
+                  Color colorCard;
+                  IconData iconCard;
+                  Color colorIcon;
+
+                  if (estadoActual == 'Cancelada') {
+                    colorCard = Colors.red.shade50;
+                    iconCard = Icons.cancel;
+                    colorIcon = Colors.red;
+                  } else if (estadoActual == 'Reprogramada') {
+                    colorCard = Colors.orange.shade50;
+                    iconCard = Icons.edit_calendar;
+                    colorIcon = Colors.orange;
+                  } else if (estadoActual == 'No asistió') {
+                    colorCard = Colors.grey.shade200;
+                    iconCard = Icons.person_off;
+                    colorIcon = Colors.grey.shade700;
+                  } else {
+                    colorCard = Colors.green.shade50;
+                    iconCard = Icons.check_circle;
+                    colorIcon = Colors.green;
+                  }
+
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    color: colorCard,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    elevation: 1,
+                    child: ListTile(
+                      leading: Icon(iconCard, color: colorIcon, size: 36),
+                      title: Text(
+                        'Mascota: $nombreMascota', 
+                        style: GoogleFonts.poppins(fontWeight: FontWeight.w600)
+                      ),
+                      subtitle: Text(
+                        'Estado: $estadoActual\nFecha: $fecha', 
+                        style: GoogleFonts.poppins(fontSize: 13)
+                      ),
+                      isThreeLine: true,
+                      // --- MAGIA AQUÍ: El menú de opciones para corregir ---
+                      trailing: PopupMenuButton<int>(
+                        icon: Icon(Icons.edit, color: Colors.grey.shade700),
+                        tooltip: 'Corregir estado',
+                        onSelected: (int nuevoEstadoId) {
+                          _cambiarEstadoCita(idCita, nuevoEstadoId);
+                        },
+                        itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
+                          const PopupMenuItem<int>(
+                            value: 4, // ID de Completada
+                            child: Text('Marcar como Completada'),
+                          ),
+                          const PopupMenuItem<int>(
+                            value: 6, // ID de Reprogramada
+                            child: Text('Marcar como Reprogramada'),
+                          ),
+                          const PopupMenuItem<int>(
+                            value: 7, // ID de No asistió
+                            child: Text('Marcar como No asistió'),
+                          ),
+                          // Si deseas permitir que marquen como Cancelada desde aquí, descomenta esto:
+                          // const PopupMenuItem<int>(
+                          //   value: 5,
+                          //   child: Text('Marcar como Cancelada'),
+                          // ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -348,7 +444,7 @@ class _PerfilTrabajadorView extends StatelessWidget {
   Future<void> _cerrarSesion(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
-
+    
     if (context.mounted) {
       Navigator.pushAndRemoveUntil(
         context,
