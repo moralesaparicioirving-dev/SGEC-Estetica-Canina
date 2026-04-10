@@ -1399,19 +1399,41 @@ async function guardarCliente(){
     const method=editandoClienteId?'PUT':'POST';
     const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d=await r.json();
-    if(d.ok){toast(editandoClienteId?'Cliente actualizado ✅':'Cliente creado ✅');cerrarModal('overlayCliente');loaded.clientes=false;await loadCatalogos();loadClientes();}
-    else toast(d.error||'Error','err');
+    if(d.ok){
+      const n=d.mascotas_cambiadas||0;
+      const est=d.nuevo_estado_cliente||'';
+      let msg=editandoClienteId?'Cliente actualizado ✅':'Cliente creado ✅';
+      if(n>0){
+        const accionMasc=est.toLowerCase().includes('activ')?'activada':'inactivada';
+        msg+=' — '+n+' mascota'+(n>1?'s':'')+' '+accionMasc+(n>1?'s':'')+' automáticamente';
+      }
+      toast(msg);
+      cerrarModal('overlayCliente');loaded.clientes=false;loaded.mascotas=false;
+      await loadCatalogos();loadClientes();
+    } else toast(d.error||'Error','err');
   }catch(e){toast('Error de conexión','err');}
 }
 async function toggleCliente(id,estadoActual){
   const accion=estadoActual==='Activo'?'desactivar':'activar';
-  pedirConfirm('⚡','Cambiar estado',`¿${accion.charAt(0).toUpperCase()+accion.slice(1)} este cliente?`,'',async()=>{
+  const descCascada=estadoActual==='Activo'
+    ?' Sus mascotas también serán inactivadas automáticamente.'
+    :" Sus mascotas también serán reactivadas automáticamente.";
+  pedirConfirm('⚡','Cambiar estado',`¿${accion.charAt(0).toUpperCase()+accion.slice(1)} este cliente?`,`Cambio de estado inmediato.${descCascada}`,async()=>{
     const nuevoEst=catEstadosCliente.find(e=>e.nombre.toLowerCase().includes(estadoActual==='Activo'?'inactiv':'activ'));
     if(!nuevoEst)return toast('Estado no encontrado','err');
     const r=await fetch(`/api/clientes/${id}/`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({estado_id:nuevoEst.clave})});
     const d=await r.json();
-    if(d.ok){toast('Estado actualizado');loaded.clientes=false;loadClientes();}
-    else toast(d.error||'Error','err');
+    if(d.ok){
+      const n=d.mascotas_cambiadas||0;
+      const est=d.nuevo_estado_cliente||'';
+      let msg='Estado del cliente actualizado';
+      if(n>0){
+        const accionMasc=est.toLowerCase().includes('activ')?'activada':'inactivada';
+        msg+=' — '+n+' mascota'+(n>1?'s':'')+' '+accionMasc+(n>1?'s':'')+' automáticamente';
+      }
+      toast(msg);
+      loaded.clientes=false;loaded.mascotas=false;loadClientes();
+    } else toast(d.error||'Error','err');
   },`⚡ ${accion.charAt(0).toUpperCase()+accion.slice(1)}`,'btn-primary');
 }
 
