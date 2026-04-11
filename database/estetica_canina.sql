@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1
--- Tiempo de generación: 06-04-2026 a las 07:04:13
+-- Tiempo de generación: 11-04-2026 a las 21:35:45
 -- Versión del servidor: 10.4.32-MariaDB
 -- Versión de PHP: 8.2.12
 
@@ -266,7 +266,16 @@ INSERT INTO `cita` (`clave`, `fecha`, `hora`, `indicador_tiempo`, `observaciones
 (8, '2026-04-03', '01:30:00', '', 'ninguna', 'ninguna', 'ninguna', 2, 4, 0, 5),
 (9, '2026-04-03', '02:10:00', '', 'ninguna', 'ninguna', 'ninguna', 2, 3, 0, 5),
 (10, '2026-04-04', '10:00:00', '', 'ninguna', 'Corto (seco)', 'ninguna', 2, 3, 0, NULL),
-(11, '2026-04-07', '03:20:00', '', 'ninguna', 'Corto (seco)', 'ninguna', 2, 5, 0, NULL);
+(11, '2026-04-07', '03:20:00', '', 'ninguna', 'Corto (seco)', 'ninguna', 2, 5, 0, NULL),
+(12, '2026-04-11', '11:00:00', 'AM', '', '', '', 5, 3, 0, 5),
+(13, '2026-04-11', '09:00:00', 'AM', '', '', '', 3, 4, 0, 5),
+(14, '2026-04-15', '10:22:00', 'AM', '', '', '', 1, 4, 0, 5),
+(15, '2026-04-14', '10:00:00', 'AM', '', '', '', 1, 4, 0, 5),
+(16, '2026-04-21', '11:00:00', 'AM', '', '', '', 1, 1, 0, 5),
+(17, '2026-04-21', '12:00:00', 'PM', '', '', '', 1, 1, 0, 5),
+(18, '2026-04-21', '09:00:00', 'AM', '', '', '', 1, 6, 0, 5),
+(19, '2026-04-28', '09:00:00', 'AM', '', '', '', 1, 6, 0, 5),
+(20, '2026-04-28', '11:00:00', 'AM', '', '', '', 1, 1, 0, 5);
 
 -- --------------------------------------------------------
 
@@ -292,7 +301,8 @@ INSERT INTO `cliente` (`clave`, `nombre`, `primerApel`, `segApel`, `correo`, `es
 (6, 'Jose', 'Antonio', 'Rodriguez', 'jose@gmail.com', 1),
 (7, 'Hilda', 'De leon', 'Martinez', 'hilda@gmail.com', 2),
 (8, 'Fernando', 'Estrada', '', 'fer@gmail.com', 1),
-(9, 'Jose Maria', 'Lopez', 'Portillo', 'josemariaantoniocova@gmail.com', 1);
+(9, 'Jose Maria', 'Lopez', 'Portillo', 'josemariaantoniocova@gmail.com', 1),
+(10, 'Hemilton', 'Santiago', '', 'hemiltonorduno277@gmail.com', 1);
 
 -- --------------------------------------------------------
 
@@ -316,17 +326,26 @@ INSERT INTO `detalle_cita` (`servicio`, `cita`, `precioAplicado`, `empleado`) VA
 (1, 4, 250.00, 5),
 (3, 4, 300.00, 5),
 (3, 6, 600.00, 5),
+(3, 16, 300.00, 5),
+(3, 18, 900.00, 5),
 (5, 10, 400.00, 5),
+(5, 13, 200.00, 5),
 (6, 5, 240.00, 5),
 (6, 8, 120.00, 5),
 (7, 9, 200.00, 5),
+(7, 19, 300.00, 5),
 (8, 7, 400.00, 5),
 (8, 9, 800.00, 5),
+(8, 15, 400.00, 5),
+(8, 20, 400.00, 5),
+(9, 17, 350.00, 5),
 (10, 11, 900.00, 5),
 (12, 2, 600.00, 5),
 (12, 3, 1200.00, 5),
 (12, 7, 600.00, 5),
-(12, 8, 600.00, 5);
+(12, 8, 600.00, 5),
+(12, 12, 1200.00, 5),
+(12, 14, 600.00, 5);
 
 -- --------------------------------------------------------
 
@@ -425,7 +444,12 @@ INSERT INTO `django_migrations` (`id`, `app`, `name`, `applied`) VALUES
 (19, 'core', '0001_initial', '2026-03-18 19:09:00.531784'),
 (20, 'core', '0002_alter_empleado_options', '2026-03-18 19:09:00.538863'),
 (21, 'core', '0003_cita_empleado', '2026-03-18 19:09:00.572155'),
-(22, 'core', '0004_cita_creada_desde_app', '2026-03-18 19:09:57.420641');
+(22, 'core', '0004_cita_creada_desde_app', '2026-03-18 19:09:57.420641'),
+(23, 'core', '0005_mascota_sexo', '2026-04-10 21:30:42.676747'),
+(24, 'core', '0006_cita_indicador_tiempo', '2026-04-10 21:31:31.130802'),
+(25, 'core', '0007_telefonocliente_unique', '2026-04-10 22:26:07.276667'),
+(26, 'core', '0008_pago_registrado_por', '2026-04-11 07:55:16.852205'),
+(27, 'core', '0009_servicio_categoria_activo', '2026-04-11 07:55:16.876557');
 
 -- --------------------------------------------------------
 
@@ -444,7 +468,9 @@ CREATE TABLE `django_session` (
 --
 
 INSERT INTO `django_session` (`session_key`, `session_data`, `expire_date`) VALUES
+('35n45mtoe5edqkjnou7gqxqtxfvkmeh3', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1wBR3R:TH-P2qj3BGOFGP42t2tQB3ql7L0x9AuG9HMNkaYPlmM', '2026-04-24 22:38:49.876969'),
 ('65gl40gcbkmn2u2aaxqe6me2vhc3zvgm', '.eJxVjEEOwiAQRe_C2hBgKLQu3XsGMjOAVA0kpV0Z765NutDtf-_9lwi4rSVsPS1hjuIsQJx-N0J-pLqDeMd6a5JbXZeZ5K7Ig3Z5bTE9L4f7d1Cwl289odfZaIfgLA9GTZQSEqNRlgyjo5FIocnAI4B21vtIQGqIJvuoPYv3B-6YOD4:1vtCB8:7c9vVsRhSw2Bt56ez6GkKU7toOb9yCDxgHunuWNVgq0', '2026-03-05 22:07:22.792521'),
+('7fuho2x14rl4mrph3f9abaolv504bow5', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1wBQ7W:vhQmRpZpan8FzGw3xu1S6nzXbebGIZKTt7XJ31vWaD4', '2026-04-24 21:38:58.606135'),
 ('hpen11a6s9g2ggumdsyi3xt2gsi4h3so', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1w354v:46KKOt-b-DyRu0jg0S66-p9uKWAqqvaVLciqyMqbtHQ', '2026-04-01 21:33:49.283105'),
 ('l2kje07ui568bczpm8xv4pz3wxr55j7a', '.eJyrVkrNLchJTUzJj89MUbIy1EHw8_Jzk4pSlayUfBOLMhMVfPILUquUkOQTi1ITgbJBqcmpBcmZ-XmZxSWJyPIFpanFJfn4VBTl5wClE1NyM_OUagFFdzEj:1w9bNL:xRllQ7KRN9fRJ0TPbprLHOrfqQap-sVFxrJ0qD9HjgI', '2026-04-19 21:15:47.159197'),
 ('p7e9ih9yogr6yx8s7zuxqnshl5xc9wlh', '.eJyrVkrNLchJTUzJj89MUbIy1UHw8_Jzk4pSlayUPDJzUhIVXFIVfFLz85SQVCQWpSYC5V2LSzJzMotLEhU03Ivy83NTizSRVRWUphaX5KOo88ssS81RMERWVZSfA1SSClOiVAsAKeU1wg:1w5Btf:lNVTTGwpUFn-5g5uldv92D-qo1HaCbEDqb5IoeuSHUU', '2026-04-07 17:14:55.985005'),
@@ -568,8 +594,9 @@ INSERT INTO `mascota` (`clave`, `nombre`, `sexo`, `fechaNac`, `peso`, `observaci
 (1, 'Toby', '', '2018-12-12', 3.50, 'Muerde y ladra sin control (tener cuidado)', 1, 8, 1),
 (2, 'Sofia', '', '2024-01-12', 0.08, 'El animla es bastante timido favor de tratarlo bonito', 1, 6, 13),
 (3, 'Lily', '', '2016-02-10', 5.23, 'Cabello crespo con tendencia a nudos', 1, 5, 16),
-(4, 'Jack', '', '2020-10-16', 3.50, 'Agresivo', 1, 5, 8),
-(5, 'Luck', 'Macho', '2017-06-07', 5.30, 'Carinoso', 1, 9, 26);
+(4, 'Jack', 'Macho', '2020-10-16', 3.50, 'Agresivo', 2, 5, 8),
+(5, 'Luck', 'Macho', '2017-06-07', 5.30, 'Carinoso', 1, 9, 26),
+(6, 'Bnet', 'Macho', '2022-07-19', 12.00, '', 1, 10, 32);
 
 -- --------------------------------------------------------
 
@@ -582,17 +609,19 @@ CREATE TABLE `pago` (
   `fecha_Pago` datetime NOT NULL DEFAULT current_timestamp(),
   `Monto_total` decimal(10,2) NOT NULL,
   `tipo_pago` int(11) NOT NULL,
-  `cita` int(11) NOT NULL
+  `cita` int(11) NOT NULL,
+  `registrado_por` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `pago`
 --
 
-INSERT INTO `pago` (`clave`, `fecha_Pago`, `Monto_total`, `tipo_pago`, `cita`) VALUES
-(2, '2026-03-25 20:09:02', 850.00, 1, 2),
-(3, '2026-03-25 20:18:39', 1200.00, 2, 3),
-(4, '2026-03-26 16:41:18', 550.00, 1, 4);
+INSERT INTO `pago` (`clave`, `fecha_Pago`, `Monto_total`, `tipo_pago`, `cita`, `registrado_por`) VALUES
+(2, '2026-03-25 20:09:02', 850.00, 1, 2, NULL),
+(3, '2026-03-25 20:18:39', 1200.00, 2, 3, NULL),
+(4, '2026-03-26 16:41:18', 550.00, 1, 4, NULL),
+(5, '2026-04-11 08:25:51', 900.00, 1, 18, 3);
 
 -- --------------------------------------------------------
 
@@ -685,29 +714,31 @@ CREATE TABLE `servicio` (
   `clave` int(11) NOT NULL,
   `nombre` varchar(100) NOT NULL,
   `precio` decimal(8,2) NOT NULL,
-  `descripcion` text DEFAULT NULL
+  `descripcion` text DEFAULT NULL,
+  `categoria` varchar(50) DEFAULT NULL,
+  `activo` tinyint(1) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `servicio`
 --
 
-INSERT INTO `servicio` (`clave`, `nombre`, `precio`, `descripcion`) VALUES
-(1, 'Baño básico', 250.00, 'Incluye shampoo neutro y secado'),
-(2, 'Baño medicado', 350.00, 'Uso de shampoo especial para piel sensible o con tratamiento'),
-(3, 'Corte de pelo básico', 300.00, 'Corte estético estándar según raza'),
-(4, 'Corte de pelo especializado', 450.00, 'Corte profesional con estilo específico'),
-(5, 'Cepillado y desenredado', 200.00, 'Eliminación de nudos y cepillado completo'),
-(6, 'Corte de uñas', 120.00, 'Recorte seguro de uñas'),
-(7, 'Limpieza de oídos', 100.00, 'Limpieza profunda y revisión de oídos'),
-(8, 'Limpieza dental', 400.00, 'Cepillado y limpieza dental básica'),
-(9, 'Desparasitación externa', 350.00, 'Aplicación de tratamiento contra pulgas y garrapatas'),
-(10, 'Desparasitación interna', 300.00, 'Administración de antiparasitario oral'),
-(11, 'Tratamiento de piel', 500.00, 'Aplicación de productos especiales para piel delicada'),
-(12, 'Spa canino', 600.00, 'Baño, masaje relajante y aromaterapia'),
-(13, 'Perfume y accesorios', 150.00, 'Aplicación de fragancia y colocación de moño o pañuelo'),
-(14, 'Baño antipulgas', 380.00, 'Baño con shampoo antipulgas y garrapatas'),
-(15, 'Baño y corte completo', 550.00, 'Servicio integral de baño y corte de pelo');
+INSERT INTO `servicio` (`clave`, `nombre`, `precio`, `descripcion`, `categoria`, `activo`) VALUES
+(1, 'Baño básico', 250.00, 'Incluye shampoo neutro y secado', 'Baño', 1),
+(2, 'Baño medicado', 350.00, 'Uso de shampoo especial para piel sensible o con tratamiento', 'Baño', 1),
+(3, 'Corte de pelo básico', 300.00, 'Corte estético estándar según raza', 'Corte', 1),
+(4, 'Corte de pelo especializado', 450.00, 'Corte profesional con estilo específico', 'Corte', 1),
+(5, 'Cepillado y desenredado', 200.00, 'Eliminación de nudos y cepillado completo', 'Estética', 1),
+(6, 'Corte de uñas', 120.00, 'Recorte seguro de uñas', 'Estética', 1),
+(7, 'Limpieza de oídos', 100.00, 'Limpieza profunda y revisión de oídos', 'Higiene', 1),
+(8, 'Limpieza dental', 400.00, 'Cepillado y limpieza dental básica', 'Higiene', 1),
+(9, 'Desparasitación externa', 350.00, 'Aplicación de tratamiento contra pulgas y garrapatas', 'Salud', 1),
+(10, 'Desparasitación interna', 300.00, 'Administración de antiparasitario oral', 'Salud', 1),
+(11, 'Tratamiento de piel', 500.00, 'Aplicación de productos especiales para piel delicada', 'Salud', 1),
+(12, 'Spa canino', 600.00, 'Baño, masaje relajante y aromaterapia', 'Spa', 1),
+(13, 'Perfume y accesorios', 150.00, 'Aplicación de fragancia y colocación de moño o pañuelo', 'Estética', 1),
+(14, 'Baño antipulgas', 380.00, 'Baño con shampoo antipulgas y garrapatas', 'Baño', 1),
+(15, 'Baño y corte completo', 550.00, 'Servicio integral de baño y corte de pelo', 'Corte', 1);
 
 -- --------------------------------------------------------
 
@@ -747,10 +778,11 @@ CREATE TABLE `telefono_cliente` (
 --
 
 INSERT INTO `telefono_cliente` (`clave`, `Telefono`, `cliente`) VALUES
-(1, '6642804000', 5),
 (2, '6645236985', 7),
 (3, '6645302806', 8),
-(4, '6642804000', 9);
+(4, '6642804000', 9),
+(5, '6646040737', 10),
+(9, '6642804001', 5);
 
 -- --------------------------------------------------------
 
@@ -939,7 +971,8 @@ ALTER TABLE `mascota`
 ALTER TABLE `pago`
   ADD PRIMARY KEY (`clave`),
   ADD UNIQUE KEY `cita` (`cita`),
-  ADD KEY `fk_pago_tipo` (`tipo_pago`);
+  ADD KEY `fk_pago_tipo` (`tipo_pago`),
+  ADD KEY `pago_registrado_por_e919a5c2_fk_empleado_clave` (`registrado_por`);
 
 --
 -- Indices de la tabla `puesto`
@@ -973,6 +1006,7 @@ ALTER TABLE `tamaño`
 --
 ALTER TABLE `telefono_cliente`
   ADD PRIMARY KEY (`clave`),
+  ADD UNIQUE KEY `telefono_cliente_Telefono_55444303_uniq` (`Telefono`),
   ADD KEY `fk_telefono_cliente` (`cliente`);
 
 --
@@ -1039,13 +1073,13 @@ ALTER TABLE `auth_user_user_permissions`
 -- AUTO_INCREMENT de la tabla `cita`
 --
 ALTER TABLE `cita`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=21;
 
 --
 -- AUTO_INCREMENT de la tabla `cliente`
 --
 ALTER TABLE `cliente`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
 
 --
 -- AUTO_INCREMENT de la tabla `django_admin_log`
@@ -1063,7 +1097,7 @@ ALTER TABLE `django_content_type`
 -- AUTO_INCREMENT de la tabla `django_migrations`
 --
 ALTER TABLE `django_migrations`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=23;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=28;
 
 --
 -- AUTO_INCREMENT de la tabla `empleado`
@@ -1093,13 +1127,13 @@ ALTER TABLE `estado_mascota`
 -- AUTO_INCREMENT de la tabla `mascota`
 --
 ALTER TABLE `mascota`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT de la tabla `pago`
 --
 ALTER TABLE `pago`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT de la tabla `puesto`
@@ -1129,7 +1163,7 @@ ALTER TABLE `tamaño`
 -- AUTO_INCREMENT de la tabla `telefono_cliente`
 --
 ALTER TABLE `telefono_cliente`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- AUTO_INCREMENT de la tabla `telefono_empleado`
@@ -1222,7 +1256,8 @@ ALTER TABLE `mascota`
 --
 ALTER TABLE `pago`
   ADD CONSTRAINT `fk_pago_cita` FOREIGN KEY (`cita`) REFERENCES `cita` (`clave`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `fk_pago_tipo` FOREIGN KEY (`tipo_pago`) REFERENCES `tipo_pago` (`clave`) ON UPDATE CASCADE;
+  ADD CONSTRAINT `fk_pago_tipo` FOREIGN KEY (`tipo_pago`) REFERENCES `tipo_pago` (`clave`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `pago_registrado_por_e919a5c2_fk_empleado_clave` FOREIGN KEY (`registrado_por`) REFERENCES `empleado` (`clave`);
 
 --
 -- Filtros para la tabla `puesto`
