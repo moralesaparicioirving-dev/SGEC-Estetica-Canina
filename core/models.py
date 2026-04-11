@@ -79,7 +79,7 @@ class Cliente(models.Model):
 
 class TelefonoCliente(models.Model):
     clave = models.AutoField(primary_key=True)
-    telefono = models.CharField(db_column='Telefono', max_length=15)
+    telefono = models.CharField(db_column='Telefono', max_length=15, unique=True)
     cliente = models.ForeignKey(Cliente, models.DO_NOTHING, db_column='cliente')
 
     def __str__(self):
@@ -211,6 +211,8 @@ class Servicio(models.Model):
     nombre = models.CharField(max_length=100)
     precio = models.DecimalField(max_digits=8, decimal_places=2)
     descripcion = models.TextField(blank=True, null=True)
+    categoria = models.CharField(max_length=50, blank=True, null=True)
+    activo = models.BooleanField(default=True)
 
     def __str__(self):
         return self.nombre
@@ -254,6 +256,7 @@ class Pago(models.Model):
     monto_total = models.DecimalField(db_column='Monto_total', max_digits=10, decimal_places=2)
     tipo_pago = models.ForeignKey('TipoPago', models.DO_NOTHING, db_column='tipo_pago')
     cita = models.OneToOneField(Cita, models.DO_NOTHING, db_column='cita')
+    registrado_por = models.ForeignKey('Empleado', models.DO_NOTHING, db_column='registrado_por', null=True, blank=True)
 
     def __str__(self):
         return f"Pago {self.clave} - ${self.monto_total}"

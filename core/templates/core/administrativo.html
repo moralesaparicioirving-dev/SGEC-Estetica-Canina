@@ -370,7 +370,7 @@ tbody tr:last-child td{border-bottom:none;}
         <div class="form-group"><label class="form-label">Primer Apellido *</label><input class="form-control" id="cli-papel" placeholder="Apellido"><span class="err-msg" id="err-cli-papel">Requerido</span></div>
         <div class="form-group"><label class="form-label">Segundo Apellido</label><input class="form-control" id="cli-sapel" placeholder="Segundo apellido"></div>
         <div class="form-group"><label class="form-label">Correo</label><input class="form-control" id="cli-correo" type="email" placeholder="correo@ejemplo.com"></div>
-        <div class="form-group"><label class="form-label">Estado</label><select class="form-control" id="cli-estado"></select></div>
+        <div class="form-group" id="cli-estado-grupo" style="display:none !important;"><label class="form-label">Estado</label><select class="form-control" id="cli-estado"></select></div>
       </div>
       <!-- TELEFONOS MULTIPLES -->
       <div style="margin-top:14px;">
@@ -472,10 +472,9 @@ tbody tr:last-child td{border-bottom:none;}
           <select class="form-control" id="cita-mascota" onchange="onMascotaCambio()"><option value="">-- Selecciona --</option></select>
           <span class="err-msg" id="err-cita-mascota">Requerido</span>
         </div>
-        <div class="form-group">
-          <label class="form-label">Estado *</label>
-          <select class="form-control" id="cita-estado"></select>
-        </div>
+        <div class="form-group" style="display:none;">
+  <select class="form-control" id="cita-estado"></select>
+</div>
         <div class="form-group">
           <label class="form-label">Fecha *</label>
           <input class="form-control" id="cita-fecha" type="date">
@@ -866,6 +865,8 @@ function abrirModalCliente(modo,data=null){
   document.getElementById('cli-papel').value=data?data.primerApel:'';
   document.getElementById('cli-sapel').value=data?data.segApel:'';
   document.getElementById('cli-correo').value=data?data.correo:'';
+  // Mostrar estado solo al editar
+  document.getElementById('cli-estado-grupo').style.display=modo==='editar'?'block':'none';
   if(data) document.getElementById('cli-estado').value=data.estado_id;
   renderTelefonos(data?data.telefonos:null);
   limpiarErrores(['err-cli-nombre','err-cli-papel']);

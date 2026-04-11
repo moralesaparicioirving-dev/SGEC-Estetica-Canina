@@ -101,23 +101,40 @@ def _validar_horario_laboral(fecha_str, hora_str, periodo):
 
 def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_cita_id=None):
     """
-    Verifica que el estilista no tenga otra cita a la MISMA hora exacta en la misma fecha.
-    Retorna None si no hay conflicto, o mensaje de error si lo hay.
+    RF-W12: Bloquea si hay solapamiento dentro de un bloque de 2 horas en cualquier dirección.
     """
+    from datetime import datetime as dt, timedelta, time
     hora_24 = _hora_24(hora_str, periodo)
+    hora_dt = dt.strptime(hora_24, '%H:%M')
+
+    # Calcular rango con manejo de medianoche
+    base = dt(2000, 1, 1, hora_dt.hour, hora_dt.minute)
+    desde = (base - timedelta(hours=2))
+    hasta = (base + timedelta(hours=2))
+
+    # Convertir a strings HH:MM:SS para comparar con la BD
+    hora_desde = desde.strftime('%H:%M:%S')
+    hora_hasta = hasta.strftime('%H:%M:%S')
+
     qs = DetalleCita.objects.filter(
         empleado_id=empleado_id,
         cita__fecha=fecha,
-        cita__hora=hora_24 + ':00',
+        cita__hora__gt=hora_desde,
+        cita__hora__lt=hora_hasta,
     ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio'])
+
     if excluir_cita_id:
         qs = qs.exclude(cita__clave=excluir_cita_id)
+
     if qs.exists():
         try:
             emp = Empleado.objects.get(clave=empleado_id)
-            return f"El estilista {emp.nombre} {emp.primerapel} ya tiene una cita a las {hora_24} {periodo}."
+            cita_conflicto = qs.first().cita
+            hora_conflicto = cita_conflicto.hora.strftime('%I:%M %p') if cita_conflicto.hora else '—'
+            periodo_conflicto = cita_conflicto.indicador_tiempo or ''
+            return f"El estilista {emp.nombre} {emp.primerapel} ya tiene una cita a las {hora_conflicto} {periodo_conflicto}. Se requieren al menos 2 horas entre citas."
         except Exception:
-            return "El estilista ya tiene una cita en ese horario exacto."
+            return "El estilista ya tiene una cita dentro del rango de 2 horas."
     return None
 
 
@@ -370,7 +387,21 @@ def api_clientes(request):
     elif request.method == "POST":
         try:
             body = json.loads(request.body)
-            estado_obj = EstadoCliente.objects.get(clave=body.get("estado_id", 1))
+
+            # RF-W01: Forzar estado = Activo al crear
+            estado_obj = EstadoCliente.objects.get(nombre__iexact='Activo')
+
+            # RF-W01: Validar teléfonos duplicados antes de crear
+            telefonos = body.get("telefonos", [])
+            tel_simple = body.get("telefono", "").strip()
+            if not telefonos and tel_simple:
+                telefonos = [{"telefono": tel_simple}]
+
+            for tel in telefonos:
+                tel_val = tel.strip() if isinstance(tel, str) else tel.get("telefono", "").strip()
+                if tel_val and TelefonoCliente.objects.filter(telefono=tel_val).exists():
+                    return JsonResponse({"ok": False, "error": f"El teléfono {tel_val} ya está registrado con otro cliente."})
+
             cliente = Cliente.objects.create(
                 nombre=body["nombre"],
                 primerapel=body["primerApel"],
@@ -378,11 +409,6 @@ def api_clientes(request):
                 correo=body.get("correo") or None,
                 estado=estado_obj
             )
-            # Soporte para múltiples teléfonos o uno solo
-            telefonos = body.get("telefonos", [])
-            tel_simple = body.get("telefono", "").strip()
-            if not telefonos and tel_simple:
-                telefonos = [{"telefono": tel_simple}]
             for tel in telefonos:
                 tel_val = tel.strip() if isinstance(tel, str) else tel.get("telefono", "").strip()
                 if tel_val:
@@ -425,12 +451,19 @@ def api_cliente_detalle(request, pk):
             cliente.correo = body.get("correo") or None
             cliente.estado = EstadoCliente.objects.get(clave=body.get("estado_id", 1))
             cliente.save()
-            # Reemplazar teléfonos
-            TelefonoCliente.objects.filter(cliente=cliente).delete()
+
+            # RF-W01: Validar teléfonos duplicados (excluir los del propio cliente)
             telefonos = body.get("telefonos", [])
             tel_simple = body.get("telefono", "").strip()
             if not telefonos and tel_simple:
                 telefonos = [{"telefono": tel_simple}]
+
+            for tel in telefonos:
+                tel_val = tel.strip() if isinstance(tel, str) else tel.get("telefono", "").strip()
+                if tel_val and TelefonoCliente.objects.filter(telefono=tel_val).exclude(cliente=cliente).exists():
+                    return JsonResponse({"ok": False, "error": f"El teléfono {tel_val} ya está registrado con otro cliente."})
+
+            TelefonoCliente.objects.filter(cliente=cliente).delete()
             for tel in telefonos:
                 tel_val = tel.strip() if isinstance(tel, str) else tel.get("telefono", "").strip()
                 if tel_val:
@@ -584,7 +617,7 @@ def api_citas(request):
             else:
                 qs = qs.filter(mascota__cliente_id=cliente_id)
                 
-        # 3. ¡NUEVO! Limpiamos las mascotas inactivas de la lista del cliente
+        # 3. Limpiamos las mascotas inactivas de la lista del cliente
         qs = qs.exclude(mascota__estado_mascota__nombre__icontains='Inactiv')
 
         data = []
@@ -627,8 +660,21 @@ def api_citas(request):
             body = json.loads(request.body)
             fecha = body["fecha"]
             hora = body["hora"]
-            mascota = get_object_or_404(Mascota, clave=body["mascota_id"])
+            mascota = get_object_or_404(Mascota.objects.select_related('estado_mascota', 'cliente__estado', 'raza__tamano'), clave=body["mascota_id"])
             tamano_clave = mascota.raza.tamano.clave
+
+            # RF-W09: Validar que la mascota esté activa
+            if 'inactiv' in mascota.estado_mascota.nombre.lower():
+                return JsonResponse({"ok": False, "error": "No se puede crear una cita para una mascota inactiva."})
+
+            # RF-W09: Validar que el cliente esté activo
+            if 'inactiv' in mascota.cliente.estado.nombre.lower():
+                return JsonResponse({"ok": False, "error": "No se puede crear una cita para un cliente inactivo."})
+
+            # RF-W13: Validar que la fecha no sea en el pasado
+            from datetime import date
+            if fecha < str(date.today()):
+                return JsonResponse({"ok": False, "error": "No se pueden crear citas con fechas pasadas."})
 
             # Período AM/PM
             periodo = body.get("indicador_tiempo", "AM").upper()
@@ -643,14 +689,18 @@ def api_citas(request):
             # Detectar si viene de Flutter
             desde_app = body.get("desde_app", False)
 
-            # Si viene de Flutter, el estado inicial es "Pendiente" (requiere aprobación del admin)
+            # RF-W09: Forzar estado según origen
             if desde_app:
                 try:
                     estado_obj = EstadoCita.objects.get(nombre__icontains='Pendiente')
                 except EstadoCita.DoesNotExist:
                     estado_obj = get_object_or_404(EstadoCita, clave=1)
             else:
-                estado_obj = get_object_or_404(EstadoCita, clave=body["estado_id"])
+                # Forzar estado = Programada desde web
+                try:
+                    estado_obj = EstadoCita.objects.get(nombre__icontains='Pendiente')
+                except EstadoCita.DoesNotExist:
+                    estado_obj = get_object_or_404(EstadoCita, clave=1)
 
             # Validar conflicto de estilista (hora exacta)
             servicios_data = body.get("servicios", [])
@@ -691,7 +741,6 @@ def api_citas(request):
             # Enviar correo de confirmación al cliente (solo si no viene de app)
             correo_enviado = False
             if not desde_app:
-                # Re-fetch con select_related para asegurar que cliente.correo esté cargado
                 try:
                     cita_fresca = Cita.objects.select_related(
                         'mascota__cliente', 'mascota__raza', 'estado_cita', 'empleado'
@@ -880,7 +929,7 @@ def api_disponibilidad(request):
 def api_pagos(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
-        qs = Pago.objects.select_related('cita__mascota__cliente', 'tipo_pago').all().order_by('-fecha_pago')
+        qs = Pago.objects.select_related('cita__mascota__cliente', 'tipo_pago', 'registrado_por').all().order_by('-fecha_pago')
         if q:
             qs = qs.filter(Q(cita__mascota__cliente__nombre__icontains=q) | Q(cita__mascota__nombre__icontains=q))
         data = [{
@@ -892,6 +941,7 @@ def api_pagos(request):
             "cita_id": p.cita.clave,
             "mascota_nombre": p.cita.mascota.nombre,
             "cliente_nombre": f"{p.cita.mascota.cliente.nombre} {p.cita.mascota.cliente.primerapel}",
+            "registrado_por": f"{p.registrado_por.nombre} {p.registrado_por.primerapel}" if p.registrado_por else "—",
         } for p in qs]
         return JsonResponse({"ok": True, "data": data})
 
@@ -901,18 +951,23 @@ def api_pagos(request):
             cita = get_object_or_404(Cita, clave=body["cita_id"])
             if Pago.objects.filter(cita=cita).exists():
                 return JsonResponse({"ok": False, "error": "Esta cita ya tiene un pago registrado"})
-            # Calcular monto automáticamente si no se especifica
             monto = body.get("monto_total")
             if not monto:
                 detalles = DetalleCita.objects.filter(cita=cita)
                 monto = sum(float(d.precioaplicado) for d in detalles)
                 if monto == 0:
                     return JsonResponse({"ok": False, "error": "La cita no tiene servicios registrados."})
+
+            # RF-W20: Registrar quién hizo el pago
+            empleado_id = request.session.get('empleado_id')
+            empleado_obj = Empleado.objects.filter(clave=empleado_id).first() if empleado_id else None
+
             pago = Pago.objects.create(
                 fecha_pago=timezone.now(),
                 monto_total=monto,
                 tipo_pago=get_object_or_404(TipoPago, clave=body["tipo_pago_id"]),
                 cita=cita,
+                registrado_por=empleado_obj,
             )
             return JsonResponse({"ok": True, "clave": pago.clave})
         except Exception as e:
@@ -1655,15 +1710,25 @@ def api_ger_servicios(request):
         data = [{
             'clave': s.clave, 'nombre': s.nombre,
             'precio': str(s.precio), 'descripcion': s.descripcion or '',
+            'categoria': s.categoria or '',
+            'activo': s.activo,
         } for s in Servicio.objects.all().order_by('nombre')]
         return JsonResponse({'ok': True, 'data': data})
     elif request.method == 'POST':
         try:
             body = json.loads(request.body)
+            nombre = body['nombre'].strip()
+
+            # RF-W16: Validar nombre único
+            if Servicio.objects.filter(nombre__iexact=nombre).exists():
+                return JsonResponse({'ok': False, 'error': f'Ya existe un servicio con el nombre "{nombre}".'})
+
             s = Servicio.objects.create(
-                nombre=body['nombre'],
+                nombre=nombre,
                 precio=body['precio'],
                 descripcion=body.get('descripcion', ''),
+                categoria=body.get('categoria', ''),
+                activo=body.get('activo', True),
             )
             return JsonResponse({'ok': True, 'clave': s.clave})
         except Exception as e:
@@ -1677,9 +1742,17 @@ def api_ger_servicio_detalle(request, pk):
     if request.method == 'PUT':
         try:
             body = json.loads(request.body)
-            s.nombre = body['nombre']
+            nombre = body['nombre'].strip()
+
+            # RF-W16: Validar nombre único (excluir el propio servicio)
+            if Servicio.objects.filter(nombre__iexact=nombre).exclude(clave=pk).exists():
+                return JsonResponse({'ok': False, 'error': f'Ya existe un servicio con el nombre "{nombre}".'})
+
+            s.nombre = nombre
             s.precio = body['precio']
             s.descripcion = body.get('descripcion', '')
+            s.categoria = body.get('categoria', '')
+            s.activo = body.get('activo', True)
             s.save()
             return JsonResponse({'ok': True})
         except Exception as e:
@@ -1708,8 +1781,21 @@ def api_crear_cita_con_correo(request):
         body = json.loads(request.body)
         fecha = body['fecha']
         hora = body['hora']
-        mascota = get_object_or_404(Mascota, clave=body['mascota_id'])
+        mascota = get_object_or_404(Mascota.objects.select_related('estado_mascota', 'cliente__estado', 'raza__tamano'), clave=body['mascota_id'])
         tamano_clave = mascota.raza.tamano.clave
+
+        # RF-W09: Validar que la mascota esté activa
+        if 'inactiv' in mascota.estado_mascota.nombre.lower():
+            return JsonResponse({'ok': False, 'error': 'No se puede crear una cita para una mascota inactiva.'})
+
+        # RF-W09: Validar que el cliente esté activo
+        if 'inactiv' in mascota.cliente.estado.nombre.lower():
+            return JsonResponse({'ok': False, 'error': 'No se puede crear una cita para un cliente inactivo.'})
+
+        # RF-W13: Validar que la fecha no sea en el pasado
+        from datetime import date
+        if fecha < str(date.today()):
+            return JsonResponse({'ok': False, 'error': 'No se pueden crear citas con fechas pasadas.'})
 
         periodo = body.get('indicador_tiempo', 'AM').upper()
         if periodo not in ('AM', 'PM'):
@@ -1720,7 +1806,12 @@ def api_crear_cita_con_correo(request):
         if error_horario:
             return JsonResponse({'ok': False, 'error': error_horario})
 
-        estado_obj = get_object_or_404(EstadoCita, clave=body.get('estado_id', 1))
+        # RF-W09: Forzar estado = Pendiente siempre
+        try:
+            estado_obj = EstadoCita.objects.get(nombre__icontains='Pendiente')
+        except EstadoCita.DoesNotExist:
+            estado_obj = get_object_or_404(EstadoCita, clave=1)
+
         empleado_id = body.get('empleado_id')
         empleado_obj = get_object_or_404(Empleado, clave=empleado_id) if empleado_id else None
 
@@ -1752,7 +1843,7 @@ def api_crear_cita_con_correo(request):
                 DetalleCita.objects.create(servicio=servicio, cita=cita, empleado=emp, precioaplicado=precio)
                 total += precio
 
-        # Enviar correo al cliente — re-fetch con select_related completo
+        # Enviar correo al cliente
         try:
             cita_fresca = Cita.objects.select_related(
                 'mascota__cliente', 'mascota__raza', 'estado_cita', 'empleado'
@@ -1761,6 +1852,7 @@ def api_crear_cita_con_correo(request):
         except Exception as email_err:
             print(f"[Email] Error al obtener cita fresca: {email_err}")
             correo_enviado = _enviar_correo_cita(cita)
+
         return JsonResponse({
             'ok': True, 'clave': cita.clave, 'total': total,
             'correo_enviado': correo_enviado,
@@ -1768,7 +1860,6 @@ def api_crear_cita_con_correo(request):
         })
     except Exception as e:
         return JsonResponse({'ok': False, 'error': str(e)})
-
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # API HORARIO LABORAL (configuración simple en sesión/JSON)
