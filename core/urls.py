@@ -66,6 +66,9 @@ urlpatterns = [
     # ── API MÓVIL (Flutter) — Auth ────────────────────────────────────────────
     path('api/login/',  views.api_login, name='api_login'),
     path('api/login',   views.api_login, name='api_login_ns'),
+    
+    path('api/login/cliente',  views.api_login_cliente, name='api_login_cliente'),
+    path('api/login/cliente',   views.api_login_cliente, name='api_login_cliente_ns'),
 
     # ── API ESTILISTA (Web + Móvil) ───────────────────────────────────────────
     path('api/citas/<int:pk>/detalle/',  views.api_cita_get, name='api_cita_get'),
