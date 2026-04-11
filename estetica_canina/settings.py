@@ -2,7 +2,6 @@ import os
 from pathlib import Path
 import pymysql
 
-
 # Soporte para MySQL/MariaDB
 pymysql.version_info = (2, 2, 1, "final", 0)
 pymysql.install_as_MySQLdb()
@@ -11,11 +10,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # ── SEGURIDAD ─────────────────────────────────────────────────────────────────
 SECRET_KEY = 'django-insecure-cambia-esta-clave-en-produccion-!@#$%^&*()'
-DEBUG = True #a ver q sale con esta chingadera 
+DEBUG = False #a ver q sale con esta chingadera 
+
 
 # Permite conexión desde navegador, emulador Android y dispositivos reales en la misma red
-# ALLOWED_HOSTS = ['192.168.1.5', '127.0.0.1', 'localhost'] ORIGINAL
-ALLOWED_HOSTS = ['*'] # Poner el asterisco * le dice a Django "acepta conexiones desde cualquier IP"
+ALLOWED_HOSTS = ['*']
 
 # Evita el error 500 en POST sin diagonal final (las APIs usan /api/mascotas sin slash)
 APPEND_SLASH = False
@@ -121,6 +120,3 @@ EMAIL_USE_SSL = False
 EMAIL_HOST_USER = 'caninaestetica787@gmail.com'
 EMAIL_HOST_PASSWORD = 'uftc sadz qgos szzr'
 DEFAULT_FROM_EMAIL = 'Estetica Canina <caninaestetica787@gmail.com>'
-
-# Para producción (seguridad)
-SECURE_SSL_REDIRECT = False   # Railway maneja HTTPS

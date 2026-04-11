@@ -916,14 +916,25 @@ async function guardarCliente(){
     :await apiFetch('/api/clientes',{method:'POST',body});
   if(r.ok){
     cerrarModal('modalCliente');
-    showToast(pk?'Cliente actualizado ✓':'Cliente registrado ✓','success');
-    await cargarCatalogos();cargarClientes();
+    const n=r.mascotas_cambiadas||0;
+    const est=r.nuevo_estado_cliente||'';
+    let msg=pk?'Cliente actualizado ✓':'Cliente registrado ✓';
+    if(n>0){
+      const accionMasc=est.toLowerCase().includes('activ')?'activada':'inactivada';
+      msg+=' — '+n+' mascota'+(n>1?'s':'')+' '+accionMasc+(n>1?'s':'')+' automáticamente';
+    }
+    showToast(msg,'success');
+    await cargarCatalogos();cargarClientes();cargarMascotas();
   } else showToast(r.error||'Error al guardar','error');
 }
 async function confirmarBajaCliente(){
   const r=await apiFetch('/api/clientes/'+currentBajaId,{method:'DELETE'});
-  if(r.ok){cerrarModal('modalClienteBaja');showToast('Cliente dado de baja','success');cargarClientes();}
-  else showToast(r.error||'Error','error');
+  if(r.ok){
+    cerrarModal('modalClienteBaja');
+    const n=r.mascotas_inactivadas||0;
+    showToast('Cliente dado de baja ✓'+(n>0?' — '+n+' mascota'+(n>1?'s':'')+' inactivada'+(n>1?'s':''):' (sin mascotas activas)'),'success');
+    await cargarCatalogos();cargarClientes();cargarMascotas();
+  } else showToast(r.error||'Error','error');
 }
 
 // ─── MASCOTAS ─────────────────────────────────────────────────────────────────
