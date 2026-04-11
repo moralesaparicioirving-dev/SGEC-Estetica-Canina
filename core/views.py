@@ -802,22 +802,35 @@ def api_cita_detalle(request, pk):
 @csrf_exempt
 def api_actualizar_estado_cita(request, pk):
     """
-    Cambia el estado de una cita.
-    Usado por:
-     - Estilista (Flutter o web): actualiza 'En proceso' / 'Finalizado'
-     - Admin (web): Acepta o Rechaza citas que llegaron de la app
+    Actualiza el estado de la cita, o guarda observaciones/condiciones.
     """
     if request.method == "POST":
         try:
             body = json.loads(request.body)
-            nuevo_estado_id = body.get("estado_id")
             cita = get_object_or_404(Cita, clave=pk)
-            estado = get_object_or_404(EstadoCita, clave=nuevo_estado_id)
-            cita.estado_cita = estado
+            
+            # 1. Si Flutter manda un nuevo estado, lo actualizamos
+            nuevo_estado_id = body.get("estado_id")
+            if nuevo_estado_id:
+                estado = get_object_or_404(EstadoCita, clave=nuevo_estado_id)
+                cita.estado_cita = estado
+                
+            # 2. Si Flutter manda observaciones o condiciones, las guardamos
+            if "observaciones" in body:
+                cita.observaciones = body.get("observaciones", "")
+            if "condicion_pelo" in body:
+                cita.condicion_pelo = body.get("condicion_pelo", "")
+            if "condicion_piel" in body:
+                cita.condicion_piel = body.get("condicion_piel", "")
+                
+            # 3. Guardamos los cambios en la base de datos
             cita.save()
-            return JsonResponse({"ok": True, "estado": estado.nombre})
+            
+            return JsonResponse({"ok": True, "mensaje": "Cita actualizada correctamente"})
+            
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
+            
     return JsonResponse({"ok": False, "error": "Método no permitido"})
 
 
