@@ -423,9 +423,7 @@ def api_cliente_detalle(request, pk):
             cliente.primerapel = body["primerApel"]
             cliente.segapel = body.get("segApel", "")
             cliente.correo = body.get("correo") or None
-            nuevo_estado = EstadoCliente.objects.get(clave=body.get("estado_id", 1))
-            estado_cambio_inactivo = 'inactiv' in nuevo_estado.nombre.lower()
-            cliente.estado = nuevo_estado
+            cliente.estado = EstadoCliente.objects.get(clave=body.get("estado_id", 1))
             cliente.save()
             # Reemplazar teléfonos
             TelefonoCliente.objects.filter(cliente=cliente).delete()
@@ -437,30 +435,7 @@ def api_cliente_detalle(request, pk):
                 tel_val = tel.strip() if isinstance(tel, str) else tel.get("telefono", "").strip()
                 if tel_val:
                     TelefonoCliente.objects.create(telefono=tel_val, cliente=cliente)
-            # Cascada de mascotas según el nuevo estado del cliente
-            mascotas_cambiadas = 0
-            estado_cambio_activo = 'activ' in nuevo_estado.nombre.lower()
-            if estado_cambio_inactivo:
-                # Cliente → Inactivo: inactivar todas sus mascotas activas
-                estado_masc_destino = EstadoMascota.objects.filter(nombre__iexact='Inactivo').first()
-                qs_masc = Mascota.objects.filter(cliente=cliente).exclude(
-                    estado_mascota=estado_masc_destino
-                )
-                mascotas_cambiadas = qs_masc.count()
-                qs_masc.update(estado_mascota=estado_masc_destino)
-            elif estado_cambio_activo:
-                # Cliente → Activo: reactivar todas sus mascotas inactivas
-                estado_masc_destino = EstadoMascota.objects.filter(nombre__iexact='Activo').first()
-                qs_masc = Mascota.objects.filter(cliente=cliente).exclude(
-                    estado_mascota=estado_masc_destino
-                )
-                mascotas_cambiadas = qs_masc.count()
-                qs_masc.update(estado_mascota=estado_masc_destino)
-            return JsonResponse({
-                "ok": True,
-                "mascotas_cambiadas": mascotas_cambiadas,
-                "nuevo_estado_cliente": nuevo_estado.nombre,
-            })
+            return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
 
@@ -469,14 +444,7 @@ def api_cliente_detalle(request, pk):
             estado_inactivo = EstadoCliente.objects.get(nombre__icontains='Inactivo')
             cliente.estado = estado_inactivo
             cliente.save()
-            # Inactivar todas las mascotas del cliente en cascada
-            estado_masc_inactivo = EstadoMascota.objects.filter(nombre__iexact='Inactivo').first()
-            mascotas_inactivadas = Mascota.objects.filter(cliente=cliente).exclude(
-                estado_mascota=estado_masc_inactivo
-            )
-            count = mascotas_inactivadas.count()
-            mascotas_inactivadas.update(estado_mascota=estado_masc_inactivo)
-            return JsonResponse({"ok": True, "mascotas_inactivadas": count})
+            return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
 
@@ -575,7 +543,7 @@ def api_mascota_detalle(request, pk):
 
     elif request.method == "DELETE":
         try:
-            mascota.estado_mascota = EstadoMascota.objects.filter(nombre__iexact='Inactivo').first()
+            mascota.estado_mascota = EstadoMascota.objects.get(nombre__icontains='Inactivo')
             mascota.save()
             return JsonResponse({"ok": True})
         except Exception as e:
@@ -592,14 +560,33 @@ def api_mascota_detalle(request, pk):
 def api_citas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
-        solo_app = request.GET.get('pendientes_app') == '1'  # Filtro especial para admin: ver citas de la app
+        solo_app = request.GET.get('pendientes_app') == '1'  
+        
+        # 1. Atrapamos el ID, ya sea que Flutter lo mande como 'cliente' o 'cliente_id'
+        cliente_id = request.GET.get('cliente_id') or request.GET.get('cliente')
+        
+        # --- MODO DETECTIVE ---
+        print(f"👉 ATENCIÓN: El cliente_id recibido desde Flutter es: '{cliente_id}'")
+
         qs = Cita.objects.select_related(
             'mascota__cliente', 'mascota__raza__tamano', 'estado_cita', 'empleado'
         ).all().order_by('-fecha', '-hora')
+
         if q:
             qs = qs.filter(Q(mascota__nombre__icontains=q) | Q(mascota__cliente__nombre__icontains=q))
         if solo_app:
-            qs = qs.filter(creada_desde_app=True, estado_cita__nombre__icontains='Pendiente')
+            qs = qs.filter(creada_desde_app=True, estado_cita__nombre__icontains='Pendiente')    
+        
+        # 2. EL FILTRO PROTECTOR (VERSIÓN ESTRICTA QUE YA TENÍAN)
+        if cliente_id is not None:
+            if cliente_id.strip() in ['', 'null']:
+                qs = Cita.objects.none()
+            else:
+                qs = qs.filter(mascota__cliente_id=cliente_id)
+                
+        # 3. ¡NUEVO! Limpiamos las mascotas inactivas de la lista del cliente
+        qs = qs.exclude(mascota__estado_mascota__nombre__icontains='Inactiv')
+
         data = []
         for c in qs:
             detalles = DetalleCita.objects.filter(cita=c).select_related('servicio', 'empleado')
@@ -624,7 +611,7 @@ def api_citas(request):
                 "mascota_id": c.mascota.clave,
                 "mascota_nombre": c.mascota.nombre,
                 "tamano_id": c.mascota.raza.tamano.clave,
-                "cliente_id": str(c.mascota.cliente.clave), # Linea de codigo agregada y necesaria para la citas
+                "cliente_id": str(c.mascota.cliente.clave), 
                 "tamano_nombre": c.mascota.raza.tamano.nombre,
                 "cliente_nombre": f"{c.mascota.cliente.nombre} {c.mascota.cliente.primerapel}",
                 "empleado_id": c.empleado.clave if c.empleado else None,
@@ -634,7 +621,7 @@ def api_citas(request):
                 "creada_desde_app": c.creada_desde_app,
             })
         return JsonResponse({"ok": True, "data": data})
-
+    
     elif request.method == "POST":
         try:
             body = json.loads(request.body)
@@ -1256,25 +1243,49 @@ def api_estilista_jornada(request):
             return JsonResponse({"ok": False, "error": str(e)})
     return JsonResponse({"ok": False, "error": "Método no permitido"})
 
-
 @csrf_exempt
 def api_estilista_citas(request):
     """
-    Móvil: citas del estilista filtrables por fecha.
-    GET ?empleado_id=X&fecha=YYYY-MM-DD
+    Móvil: citas del estilista.
+    Si se envía ?historial=1, trae el historial.
+    De lo contrario, trae la agenda pendiente.
     """
     empleado_id = request.GET.get('empleado_id')
-    fecha       = request.GET.get('fecha', str(timezone.now().date()))
+    # Nuevo parámetro: ¿Estamos en la pestaña de historial? (0 = No, 1 = Sí)
+    es_historial = request.GET.get('historial') == '1'
 
     if not empleado_id:
         return JsonResponse({"ok": False, "error": "Parámetro empleado_id requerido"})
 
-    qs = Cita.objects.filter(
-        empleado_id=empleado_id, fecha=fecha
-    ).select_related(
-        'mascota__raza__tamano', 'mascota__cliente', 'estado_cita'
-    ).order_by('hora')
+    hoy = timezone.now().date()
 
+    # --- LÓGICA DE FILTRADO FUSIONADA ---
+    if es_historial:
+        # --- LÓGICA PARA EL HISTORIAL ---
+        qs = Cita.objects.filter(
+            Q(empleado_id=empleado_id) | Q(detallecita__empleado_id=empleado_id),
+            Q(estado_cita__nombre__in=['Terminada', 'Cancelada', 'Completada']) | Q(fecha__lt=hoy)
+        ).exclude(
+            # ¡NUEVO!: Oculta la cita si la mascota está inactiva
+            mascota__estado_mascota__nombre__icontains='Inactiv'
+        ).select_related(
+            'mascota__raza__tamano', 'mascota__cliente', 'estado_cita'
+        ).distinct().order_by('-fecha', '-hora')
+    else:
+        # --- LÓGICA PARA LA AGENDA ---
+        qs = Cita.objects.filter(
+            Q(empleado_id=empleado_id) | Q(detallecita__empleado_id=empleado_id), 
+            fecha__gte=hoy
+        ).exclude(
+            estado_cita__nombre__in=['Cancelada', 'Terminada', 'Completada']
+        ).exclude(
+            # ¡NUEVO!: Oculta la cita si la mascota está inactiva
+            mascota__estado_mascota__nombre__icontains='Inactiv'
+        ).select_related(
+            'mascota__raza__tamano', 'mascota__cliente', 'estado_cita'
+        ).distinct().order_by('fecha', 'hora')
+
+    # --- CONSTRUCCIÓN DEL DICCIONARIO EXACTAMENTE COMO EL ORIGINAL ---
     data = []
     for c in qs:
         detalles = DetalleCita.objects.filter(cita=c).select_related('servicio')
@@ -1299,6 +1310,7 @@ def api_estilista_citas(request):
                 "precio":        str(d.precioaplicado),
             } for d in detalles],
         })
+        
     return JsonResponse({"ok": True, "data": data, "total": len(data)})
 
 
