@@ -27,8 +27,7 @@ class ApiService {
   // 1. LOGIN
   // ─────────────────────────────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>> iniciarSesion(
-      String usuario, String password) async {
+  Future<Map<String, dynamic>> iniciarSesion(String usuario, String password) async {
     try {
       final url = Uri.parse('$baseUrl/login/');
       final respuesta = await http.post(
@@ -46,14 +45,29 @@ class ApiService {
   Future<Map<String, dynamic>> loginCliente(String telefono) async {
     try {
       final url = Uri.parse('$baseUrl/login/cliente/');
+      
+      // 🕵️‍♂️ PRINT 1: Vemos exactamente qué dato estamos enviando
+      print('🚀 [loginCliente] Intentando iniciar sesión...');
+      print('👉 Teléfono a enviar: "$telefono"'); 
+
       final respuesta = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({"telefono": telefono}),
       );
-      if (respuesta.statusCode == 200) return jsonDecode(respuesta.body);
+
+      // 🕵️‍♂️ PRINT 2: Vemos exactamente qué nos contesta Django
+      print('📥 [loginCliente] CÓDIGO DE ESTADO: ${respuesta.statusCode}');
+      print('📥 [loginCliente] RESPUESTA DEL SERVIDOR: ${respuesta.body}');
+
+      if (respuesta.statusCode == 200) {
+        return jsonDecode(respuesta.body);
+      }
+      
       return {'error': 'Teléfono no registrado'};
     } catch (e) {
+      // 🕵️‍♂️ PRINT 3: Por si la app ni siquiera alcanza a conectarse al servidor
+      print('🚨 [loginCliente] EXCEPCIÓN/ERROR DE RED: $e');
       return {'error': 'Error en el login'};
     }
   }
