@@ -7,365 +7,378 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
-
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
-  // Variable para controlar qué tipo de usuario se está logueando.
-  // true = Cliente, false = Trabajador/Groomer
-  bool isClientLogin = true;
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
 
-  // Controladores de texto
-  final TextEditingController _usuarioController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _telefonoController = TextEditingController(); // <- NUEVO
+  bool _esCliente  = true;
+  bool _cargando   = false;
+  bool _verPass    = false;
 
-  bool _estaCargando = false; 
+  final _telCtrl  = TextEditingController();
+  final _userCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+
+  late final AnimationController _animCtrl;
+  late final Animation<double>   _fadeAnim;
+
+  static const _verdeCliente   = Color(0xFF00695C);
+  static const _naranjaEstil   = Color(0xFFE65100);
+  Color get _color => _esCliente ? _verdeCliente : _naranjaEstil;
+
+  @override
+  void initState() {
+    super.initState();
+    _animCtrl = AnimationController(vsync: this,
+        duration: const Duration(milliseconds: 350));
+    _fadeAnim = CurvedAnimation(parent: _animCtrl, curve: Curves.easeInOut);
+    _animCtrl.forward();
+  }
 
   @override
   void dispose() {
-    _usuarioController.dispose();
-    _passwordController.dispose();
-    _telefonoController.dispose(); // No olvides limpiar este también
+    _animCtrl.dispose();
+    _telCtrl.dispose(); _userCtrl.dispose(); _passCtrl.dispose();
     super.dispose();
   }
 
+  void _cambiarModo(bool esCliente) {
+    setState(() {
+      _esCliente = esCliente;
+      _telCtrl.clear(); _userCtrl.clear(); _passCtrl.clear();
+    });
+    _animCtrl.forward(from: 0);
+  }
+
+  // ─── Lógica de autenticación ────────────────────────────────────────────
+  Future<void> _login() async {
+    if (_esCliente && _telCtrl.text.trim().isEmpty) {
+      _snack('Ingresa tu número de teléfono.'); return;
+    }
+    if (!_esCliente &&
+        (_userCtrl.text.trim().isEmpty || _passCtrl.text.isEmpty)) {
+      _snack('Completa usuario y contraseña.'); return;
+    }
+
+    setState(() => _cargando = true);
+
+    final api = ApiService();
+    Map<String, dynamic> resp;
+    try {
+      resp = _esCliente
+          ? await api.loginCliente(_telCtrl.text.trim())
+          : await api.iniciarSesion(_userCtrl.text.trim(), _passCtrl.text);
+    } catch (_) {
+      if (mounted) setState(() => _cargando = false);
+      _snack('Error de conexión. Verifica la red.', rojo: true); return;
+    }
+
+    if (!mounted) return;
+    setState(() => _cargando = false);
+
+    // ── ¿Hubo error? ──────────────────────────────────────────────────────
+    // Django puede responder:
+    //   { ok: false, error: "mensaje" }  →  error del servidor
+    //   { error: "mensaje" }             →  error generado localmente en api_service
+    final bool fallo = (resp['ok'] == false) || resp.containsKey('error');
+    if (fallo) {
+      // Mostramos el mensaje REAL que mandó Django (cuenta inactiva, no encontrado, etc.)
+      final msg = resp['error']?.toString() ??
+          'No se pudo completar el inicio de sesión.';
+      _snack(msg, rojo: true); return;
+    }
+
+    // ── Login exitoso ─────────────────────────────────────────────────────
+    final prefs = await SharedPreferences.getInstance();
+
+    if (_esCliente) {
+      final id = resp['cliente_id'] ?? resp['clave'];
+      if (id == null) { _snack('Respuesta inesperada del servidor.', rojo: true); return; }
+      await prefs.setString('cliente_id', id.toString());
+      await prefs.setString('cliente_nombre', resp['nombre']?.toString() ?? '');
+      await prefs.setString('user_type', 'cliente');
+
+      if (!mounted) return;
+      _snack('¡Bienvenido, ${resp['nombre'] ?? 'Cliente'}! 🐾', rojo: false);
+      Navigator.pushReplacement(context,
+          MaterialPageRoute(builder: (_) => const ClientHomeScreen()));
+
+    } else {
+      // Verificar que sea estilista
+      final dynamic rawPuesto = resp['puesto_id'] ?? resp['puesto'] ?? 0;
+      final int puestoId = rawPuesto is int
+          ? rawPuesto : int.tryParse(rawPuesto?.toString() ?? '0') ?? 0;
+      final String rol = (resp['rol'] ?? '').toString().toLowerCase();
+      final bool esEstilista =
+          (puestoId == 1 || puestoId == 3) || rol == 'estilista';
+
+      if (!esEstilista) {
+        _snack('Acceso denegado: la app es exclusiva para Estilistas.',
+            rojo: true); return;
+      }
+
+      final dynamic rawId = resp['empleado_id'] ?? resp['clave'] ??
+          resp['id'] ?? resp['empleado'];
+      final int empId = rawId is int
+          ? rawId : int.tryParse(rawId?.toString() ?? '0') ?? 0;
+
+      await prefs.setInt('empleado_id', empId);
+      await prefs.setString('empleado_nombre', resp['nombre']?.toString() ?? 'Estilista');
+      await prefs.setString('user_type', 'worker');
+
+      if (!mounted) return;
+      _snack('¡Bienvenido, ${resp['nombre'] ?? 'Estilista'}! ✂️', rojo: false);
+      Navigator.pushReplacement(context,
+          MaterialPageRoute(builder: (_) => const WorkerHomeScreen()));
+    }
+  }
+
+  void _snack(String msg, {bool rojo = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Row(children: [
+        Icon(rojo ? Icons.error_outline : Icons.check_circle_outline,
+            color: Colors.white, size: 20),
+        const SizedBox(width: 8),
+        Expanded(child: Text(msg,
+            style: GoogleFonts.poppins(color: Colors.white, fontSize: 13))),
+      ]),
+      backgroundColor: rojo ? Colors.red.shade700 : _color,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      duration: Duration(seconds: rojo ? 4 : 2),
+    ));
+  }
+
+  // ─── UI ─────────────────────────────────────────────────────────────────
   @override
-  Widget build(BuildContext context) {
-    final primaryColor = Theme.of(context).colorScheme.primary;
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFFF5F7FA),
+    body: SingleChildScrollView(
+      child: Column(children: [
+        _header(),
+        const SizedBox(height: 28),
+        _toggle(),
+        const SizedBox(height: 32),
+        _formulario(),
+        const SizedBox(height: 36),
+      ]),
+    ),
+  );
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            // 1. Cabecera Curva con Custom Background
-            Container(
-              height: 300,
-              decoration: BoxDecoration(
-                color: isClientLogin ? primaryColor : Colors.orange.shade700,
-                borderRadius: const BorderRadius.only(
-                  bottomLeft: Radius.circular(50),
-                  bottomRight: Radius.circular(50),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, 5),
-                  )
-                ],
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(height: 40),
-                    Icon(
-                      isClientLogin ? Icons.pets : Icons.content_cut,
-                      size: 80,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'SGEC Móvil',
-                      style: GoogleFonts.poppins(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      isClientLogin ? '¡Bienvenido de nuevo!' : 'Portal de Trabajadores',
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+  Widget _header() => AnimatedContainer(
+    duration: const Duration(milliseconds: 400),
+    height: 280,
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft, end: Alignment.bottomRight,
+        colors: _esCliente
+            ? [const Color(0xFF00897B), const Color(0xFF004D40)]
+            : [const Color(0xFFFF6D00), const Color(0xFFBF360C)],
+      ),
+      borderRadius: const BorderRadius.only(
+        bottomLeft: Radius.circular(48),
+        bottomRight: Radius.circular(48),
+      ),
+      boxShadow: [BoxShadow(
+        color: _color.withOpacity(0.35), blurRadius: 24,
+        offset: const Offset(0, 8),
+      )],
+    ),
+    child: Stack(children: [
+      Positioned(top: -30, right: -30, child: _circulo(160)),
+      Positioned(bottom: -20, left: -20, child: _circulo(120)),
+      Center(child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox(height: 48),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
+            child: Icon(
+              _esCliente ? Icons.pets_rounded : Icons.content_cut_rounded,
+              size: 64, color: Colors.white,
             ),
-            
-            const SizedBox(height: 30),
+          ),
+          const SizedBox(height: 16),
+          Text('SGEC Móvil', style: GoogleFonts.poppins(
+              fontSize: 30, fontWeight: FontWeight.bold,
+              color: Colors.white, letterSpacing: 0.5)),
+          Text(
+            _esCliente ? 'Portal del Cliente' : 'Portal del Estilista',
+            style: GoogleFonts.poppins(fontSize: 15, color: Colors.white70)),
+        ],
+      )),
+    ]),
+  );
 
-            // 2. Selector de Rol (Toggle)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 30),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade200,
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() {
-                          isClientLogin = true;
-                          // Limpiamos los campos al cambiar de modo
-                          _usuarioController.clear();
-                          _passwordController.clear();
-                        }),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isClientLogin ? primaryColor : Colors.transparent,
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          child: Center(
-                            child: Text(
-                              'Soy Cliente',
-                              style: TextStyle(
-                                color: isClientLogin ? Colors.white : Colors.grey.shade600,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() {
-                          isClientLogin = false;
-                          _telefonoController.clear(); // Limpiamos el teléfono
-                        }),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          decoration: BoxDecoration(
-                            color: !isClientLogin ? Colors.orange.shade700 : Colors.transparent,
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          child: Center(
-                            child: Text(
-                              'Soy Estilista',
-                              style: TextStyle(
-                                color: !isClientLogin ? Colors.white : Colors.grey.shade600,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+  Widget _circulo(double s) => Container(
+    width: s, height: s,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: Colors.white.withOpacity(0.06),
+    ),
+  );
 
-            const SizedBox(height: 40),
+  Widget _toggle() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 28),
+    child: Container(
+      height: 52,
+      decoration: BoxDecoration(
+        color: Colors.white, borderRadius: BorderRadius.circular(30),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.07),
+            blurRadius: 12, offset: const Offset(0, 4))],
+      ),
+      child: Row(children: [
+        _toggleBtn('Soy Cliente', Icons.person_outline, true),
+        _toggleBtn('Soy Estilista', Icons.content_cut_rounded, false),
+      ]),
+    ),
+  );
 
-            // 3. Formulario de Inicio de Sesión Dinámico
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 30),
-              child: Column(
-                children: [
-                  // --- SI ES CLIENTE ---
-                  if (isClientLogin) ...[
-                    _buildTextField(
-                      controller: _telefonoController,
-                      hintText: 'Número de teléfono (Ej. 6641234567)',
-                      icon: Icons.phone_android,
-                      inputType: TextInputType.phone, // Teclado numérico
-                    ),
-                  ] 
-                  // --- SI ES TRABAJADOR ---
-                  else ...[
-                    _buildTextField(
-                      controller: _usuarioController,
-                      hintText: 'Nombre de usuario',
-                      icon: Icons.person_outline,
-                    ),
-                    const SizedBox(height: 20),
-                    _buildTextField(
-                      controller: _passwordController,
-                      hintText: 'Contraseña',
-                      icon: Icons.lock_outline,
-                      isPassword: true,
-                    ),
-                  ],
-                  
-                  const SizedBox(height: 20),
-
-                  // 4. Botón de Ingreso Inteligente
-                  SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isClientLogin ? primaryColor : Colors.orange.shade700,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        elevation: 5,
-                      ),
-                      onPressed: () async {
-                        // 1. Validaciones básicas según el modo
-                        if (isClientLogin) {
-                          if (_telefonoController.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Por favor ingresa tu número de teléfono')),
-                            );
-                            return;
-                          }
-                        } else {
-                          if (_usuarioController.text.isEmpty || _passwordController.text.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Por favor llena ambos campos')),
-                            );
-                            return;
-                          }
-                        }
-
-                        // Indicador visual de carga
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Conectando...'), duration: Duration(seconds: 1)),
-                        );
-
-                        // 2. Llamada a la API
-                        final api = ApiService();
-                        Map<String, dynamic> respuesta;
-
-                        if (isClientLogin) {
-                          respuesta = await api.loginCliente(_telefonoController.text.trim());
-                        } else {
-                          respuesta = await api.iniciarSesion(_usuarioController.text.trim(), _passwordController.text.trim());
-                        }
-
-                        // 3. Manejo de la respuesta
-                        if (respuesta.containsKey('error')) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(respuesta['error']),
-                              backgroundColor: Colors.red,
-                            ),
-                          );
-                        } else {
-                          // ¡CREDENCIALES CORRECTAS! Ahora validamos el acceso
-                          final prefs = await SharedPreferences.getInstance();
-                          final rol = respuesta['rol']?.toString().toLowerCase() ?? '';
-
-                          // --- NUEVO ESCUDO ESTRICTO PARA ESTILISTAS ---
-                          // Buscamos el ID del puesto (1 = Nivel 1, 3 = Nivel 2) en la respuesta de Django
-                          final dynamic rawPuesto = respuesta['puesto_id'] ?? respuesta['puesto'] ?? 0;
-                          final int idPuesto = rawPuesto is int ? rawPuesto : int.tryParse(rawPuesto?.toString() ?? '0') ?? 0;
-
-                          // Condición de acceso: Tiene que ser puesto 1 o 3, o su rol ser estrictamente 'estilista'
-                          bool esEstilista = (idPuesto == 1 || idPuesto == 3) || (rol == 'estilista');
-
-                          if (esEstilista && !isClientLogin) {
-                            // --- ACCESO PERMITIDO PARA ESTILISTAS ---
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('¡Bienvenido Estilista!'),
-                                backgroundColor: Colors.green,
-                                duration: Duration(seconds: 1),
-                              ),
-                            );
-
-                            await prefs.setString('user_type', 'worker');
-                            
-                            // Atrapamos el ID del trabajador
-                            final dynamic rawId = respuesta['empleado_id'] ?? respuesta['clave'] ?? respuesta['id'] ?? respuesta['empleado'];
-                            final int idEmpleado = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '0') ?? 0;
-                            
-                            await prefs.setInt('empleado_id', idEmpleado); 
-                            await prefs.setString('empleado_nombre', respuesta['nombre'] ?? 'Estilista');
-
-                            if (context.mounted) {
-                              Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(builder: (context) => const WorkerHomeScreen()),
-                              );
-                            }
-                            
-                          } else if (rol == 'cliente' || isClientLogin) {
-                            // --- ACCESO PERMITIDO PARA CLIENTES ---
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('¡Bienvenido!'),
-                                backgroundColor: Colors.green,
-                                duration: Duration(seconds: 1),
-                              ),
-                            );
-
-                            if (respuesta.containsKey('clave')) {
-                              await prefs.setString('cliente_id', respuesta['clave'].toString());
-                            } else if (respuesta.containsKey('cliente_id')) {
-                              await prefs.setString('cliente_id', respuesta['cliente_id'].toString());
-                            }
-
-                            if (context.mounted) {
-                              Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(builder: (context) => const ClientHomeScreen()),
-                              );
-                            }
-                          } else {
-                            // --- ACCESO DENEGADO (Gerentes, Recepcionistas, etc.) ---
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Acceso denegado: La app móvil es exclusiva para Estilistas.'),
-                                backgroundColor: Colors.red,
-                                duration: Duration(seconds: 3),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                      child: Text(
-                        'Iniciar Sesión',
-                        style: GoogleFonts.poppins(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+  Widget _toggleBtn(String label, IconData icon, bool esCliente) {
+    final activo = _esCliente == esCliente;
+    final c = esCliente ? _verdeCliente : _naranjaEstil;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _cambiarModo(esCliente),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          margin: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: activo ? c : Colors.transparent,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18,
+                  color: activo ? Colors.white : Colors.grey.shade500),
+              const SizedBox(width: 6),
+              Text(label, style: GoogleFonts.poppins(
+                  fontSize: 13, fontWeight: FontWeight.w600,
+                  color: activo ? Colors.white : Colors.grey.shade600)),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  // Widget personalizado modificado para aceptar TextInputType (teclado numérico)
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String hintText,
-    required IconData icon,
-    bool isPassword = false,
-    TextInputType inputType = TextInputType.text,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
-          )
+  Widget _formulario() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 28),
+    child: FadeTransition(
+      opacity: _fadeAnim,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _esCliente ? 'Ingresa tu teléfono' : 'Ingresa tus credenciales',
+            style: GoogleFonts.poppins(fontSize: 17,
+                fontWeight: FontWeight.w700, color: Colors.black87)),
+          Text(
+            _esCliente
+                ? 'Usa el número registrado en la estética'
+                : 'Credenciales otorgadas por tu empleador',
+            style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey.shade600)),
+          const SizedBox(height: 20),
+          if (_esCliente)
+            _campo(ctrl: _telCtrl, label: 'Número de teléfono',
+                hint: 'Ej. 6641234567', icon: Icons.phone_android_rounded,
+                tipo: TextInputType.phone)
+          else ...[
+            _campo(ctrl: _userCtrl, label: 'Usuario',
+                hint: 'Tu nombre de usuario', icon: Icons.person_rounded),
+            const SizedBox(height: 14),
+            _campo(ctrl: _passCtrl, label: 'Contraseña',
+                hint: '••••••••', icon: Icons.lock_rounded, esPass: true),
+          ],
+          const SizedBox(height: 28),
+          _boton(),
+          const SizedBox(height: 16),
+          Center(child: Text(
+            _esCliente
+                ? '¿No tienes cuenta? Acércate a recepción.'
+                : 'Credenciales otorgadas por administración.',
+            style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey.shade500),
+            textAlign: TextAlign.center,
+          )),
         ],
       ),
-      child: TextField(
-        controller: controller,
-        obscureText: isPassword,
-        keyboardType: inputType, // <- Permite cambiar al teclado numérico
-        decoration: InputDecoration(
-          prefixIcon: Icon(icon, color: Colors.grey),
-          hintText: hintText,
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+    ),
+  );
+
+  Widget _campo({
+    required TextEditingController ctrl,
+    required String label, required String hint, required IconData icon,
+    bool esPass = false, TextInputType tipo = TextInputType.text,
+  }) => Container(
+    decoration: BoxDecoration(
+      color: Colors.white, borderRadius: BorderRadius.circular(16),
+      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05),
+          blurRadius: 12, offset: const Offset(0, 4))],
+    ),
+    child: TextField(
+      controller: ctrl,
+      obscureText: esPass && !_verPass,
+      keyboardType: tipo,
+      style: GoogleFonts.poppins(fontSize: 14, color: Colors.black87),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: GoogleFonts.poppins(fontSize: 13, color: Colors.grey.shade600),
+        hintText: hint,
+        hintStyle: GoogleFonts.poppins(fontSize: 13, color: Colors.grey.shade400),
+        prefixIcon: Icon(icon, color: _color, size: 22),
+        suffixIcon: esPass ? IconButton(
+          icon: Icon(_verPass
+              ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+              color: Colors.grey.shade400, size: 20),
+          onPressed: () => setState(() => _verPass = !_verPass),
+        ) : null,
+        border: InputBorder.none,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        floatingLabelBehavior: FloatingLabelBehavior.never,
+      ),
+    ),
+  );
+
+  Widget _boton() => AnimatedContainer(
+    duration: const Duration(milliseconds: 300),
+    height: 56,
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: _esCliente
+            ? [const Color(0xFF00897B), const Color(0xFF004D40)]
+            : [const Color(0xFFFF6D00), const Color(0xFFBF360C)],
+      ),
+      borderRadius: BorderRadius.circular(16),
+      boxShadow: [BoxShadow(
+          color: _color.withOpacity(0.40), blurRadius: 16,
+          offset: const Offset(0, 6))],
+    ),
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _cargando ? null : _login,
+        child: Center(
+          child: _cargando
+              ? const SizedBox(width: 24, height: 24,
+                  child: CircularProgressIndicator(
+                      color: Colors.white, strokeWidth: 2.5))
+              : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.login_rounded, color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                  Text('Iniciar Sesión', style: GoogleFonts.poppins(
+                      fontSize: 17, fontWeight: FontWeight.bold,
+                      color: Colors.white, letterSpacing: 0.3)),
+                ]),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
