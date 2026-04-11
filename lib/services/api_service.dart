@@ -415,25 +415,46 @@ class ApiService {
     String condicionPiel = '',
   }) async {
     try {
+      // OJO AQUÍ: Vamos a ver si esta URL es la correcta
       final url = Uri.parse('$baseUrl/citas/$citaId/estado/');
+      
+      final bodyData = {
+        "observaciones": observaciones,
+        "condicion_pelo": condicionPelo,
+        "condicion_piel": condicionPiel,
+      };
+
+      // --- PRINTS DETECTIVES ---
+      print('🚀 INTENTANDO GUARDAR OBSERVACIONES - Cita: $citaId');
+      print('🚀 URL DESTINO: $url');
+      print('🚀 DATOS ENVIADOS: $bodyData');
+
       final respuesta = await http.post(
         url,
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
-        body: jsonEncode({
-          "observaciones": observaciones,
-          "condicion_pelo": condicionPelo,
-          "condicion_piel": condicionPiel,
-        }),
+        body: jsonEncode(bodyData),
       );
+
+      // --- PRINTS DETECTIVES ---
+      print('📥 RESPUESTA RED (CÓDIGO): ${respuesta.statusCode}');
+      print('📥 RESPUESTA DJANGO (CUERPO): ${respuesta.body}');
+
       if (respuesta.statusCode == 200 || respuesta.statusCode == 201) {
         final datos = jsonDecode(respuesta.body);
-        return datos['ok'] == true;
+        if (datos['ok'] == true) {
+          print('✅ ¡OBSERVACIONES GUARDADAS EXITOSAMENTE!');
+          return true;
+        } else {
+          print('❌ DJANGO RECHAZÓ LOS DATOS: ${datos['error']}');
+          return false;
+        }
       }
       return false;
     } catch (e) {
+      print('❌ ERROR EN LA APP MÓVIL (TRY/CATCH): $e');
       return false;
     }
   }

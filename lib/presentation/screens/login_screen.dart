@@ -141,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           child: Center(
                             child: Text(
-                              'Soy Trabajador',
+                              'Soy Estilista',
                               style: TextStyle(
                                 color: !isClientLogin ? Colors.white : Colors.grey.shade600,
                                 fontWeight: FontWeight.bold,
@@ -185,17 +185,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       hintText: 'Contraseña',
                       icon: Icons.lock_outline,
                       isPassword: true,
-                    ),
-                    const SizedBox(height: 15),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {},
-                        child: Text(
-                          '¿Olvidaste tu contraseña?',
-                          style: TextStyle(color: Colors.orange.shade700),
-                        ),
-                      ),
                     ),
                   ],
                   
@@ -255,33 +244,36 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           );
                         } else {
-                          // ¡ÉXITO!
+                          // ¡CREDENCIALES CORRECTAS! Ahora validamos el acceso
                           final prefs = await SharedPreferences.getInstance();
                           final rol = respuesta['rol']?.toString().toLowerCase() ?? '';
 
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('¡Bienvenido!'),
-                              backgroundColor: Colors.green,
-                              duration: Duration(seconds: 1),
-                            ),
-                          );
+                          // --- NUEVO ESCUDO ESTRICTO PARA ESTILISTAS ---
+                          // Buscamos el ID del puesto (1 = Nivel 1, 3 = Nivel 2) en la respuesta de Django
+                          final dynamic rawPuesto = respuesta['puesto_id'] ?? respuesta['puesto'] ?? 0;
+                          final int idPuesto = rawPuesto is int ? rawPuesto : int.tryParse(rawPuesto?.toString() ?? '0') ?? 0;
 
-                          // 4. Redirección y guardado de datos
-                          if (rol == 'estilista' || rol == 'admin' || rol == 'gerencia') {
-                            
-                            // --- ESCUDO PARA ATRAPAR EL ID DEL TRABAJADOR ---
+                          // Condición de acceso: Tiene que ser puesto 1 o 3, o su rol ser estrictamente 'estilista'
+                          bool esEstilista = (idPuesto == 1 || idPuesto == 3) || (rol == 'estilista');
+
+                          if (esEstilista && !isClientLogin) {
+                            // --- ACCESO PERMITIDO PARA ESTILISTAS ---
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('¡Bienvenido Estilista!'),
+                                backgroundColor: Colors.green,
+                                duration: Duration(seconds: 1),
+                              ),
+                            );
+
                             await prefs.setString('user_type', 'worker');
                             
-                            // Buscamos el ID en cualquier llave posible que Django haya mandado
+                            // Atrapamos el ID del trabajador
                             final dynamic rawId = respuesta['empleado_id'] ?? respuesta['clave'] ?? respuesta['id'] ?? respuesta['empleado'];
-                            
-                            // Lo convertimos a número entero de forma totalmente segura
                             final int idEmpleado = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '0') ?? 0;
                             
                             await prefs.setInt('empleado_id', idEmpleado); 
                             await prefs.setString('empleado_nombre', respuesta['nombre'] ?? 'Estilista');
-                            // ------------------------------------------------
 
                             if (context.mounted) {
                               Navigator.pushReplacement(
@@ -290,8 +282,16 @@ class _LoginScreenState extends State<LoginScreen> {
                               );
                             }
                             
-                          } else if (rol == 'cliente') {
-                            // Lógica original de cliente
+                          } else if (rol == 'cliente' || isClientLogin) {
+                            // --- ACCESO PERMITIDO PARA CLIENTES ---
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('¡Bienvenido!'),
+                                backgroundColor: Colors.green,
+                                duration: Duration(seconds: 1),
+                              ),
+                            );
+
                             if (respuesta.containsKey('clave')) {
                               await prefs.setString('cliente_id', respuesta['clave'].toString());
                             } else if (respuesta.containsKey('cliente_id')) {
@@ -305,9 +305,13 @@ class _LoginScreenState extends State<LoginScreen> {
                               );
                             }
                           } else {
-                            // Por si acaso Django manda un rol extraño
+                            // --- ACCESO DENEGADO (Gerentes, Recepcionistas, etc.) ---
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Error: Rol desconocido ($rol).')),
+                              const SnackBar(
+                                content: Text('Acceso denegado: La app móvil es exclusiva para Estilistas.'),
+                                backgroundColor: Colors.red,
+                                duration: Duration(seconds: 3),
+                              ),
                             );
                           }
                         }

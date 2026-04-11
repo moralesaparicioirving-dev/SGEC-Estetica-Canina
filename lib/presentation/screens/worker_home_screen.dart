@@ -164,12 +164,8 @@ class _AgendaViewState extends State<_AgendaView> {
     }
   }
 
-  Future<void> _cambiarEstado(
-      int idCita, int nuevoEstadoId, String nombre) async {
-    ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Cambiando a $nombre...')));
-    final ok =
-        await _api.actualizarEstadoCita(idCita, nuevoEstadoId);
+  Future<void> _cambiarEstado(int idCita, int nuevoEstadoId) async {
+    final ok = await _api.actualizarEstadoCita(idCita, nuevoEstadoId);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(ok
@@ -177,62 +173,125 @@ class _AgendaViewState extends State<_AgendaView> {
             : 'Error al actualizar el estado'),
         backgroundColor: ok ? Colors.green : Colors.red,
       ));
-      if (ok) _cargarCitas();
+      if (ok) _cargarCitas(); // Aquí sí es _cargarCitas() porque estamos en la Agenda
     }
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Center(
-          child: CircularProgressIndicator(color: _primary));
+      return const Center(child: CircularProgressIndicator(color: _primary));
     }
+
     if (_citas.isEmpty) {
       return Center(
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.thumb_up, size: 80, color: Colors.grey.shade400),
-          const SizedBox(height: 16),
-          Text('¡Día libre! No hay citas pendientes.',
-              style: GoogleFonts.poppins(
-                  fontSize: 18, color: Colors.grey.shade600)),
-        ]),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.calendar_today, size: 80, color: Colors.grey.shade300),
+            const SizedBox(height: 16),
+            Text('No tienes citas para hoy.',
+                style: GoogleFonts.poppins(fontSize: 18, color: Colors.grey.shade600)),
+          ],
+        ),
       );
     }
 
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Tu Agenda',
-            style: GoogleFonts.poppins(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87)),
-        const SizedBox(height: 16),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _cargarCitas,
-            color: _primary,
-            child: ListView.builder(
-              itemCount: _citas.length,
-              itemBuilder: (ctx, i) {
-                final cita = _citas[i];
-                final rawId = cita['clave'];
-                final idCita =
-                    rawId != null ? int.tryParse(rawId.toString()) ?? 0 : 0;
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Agenda de Hoy',
+              style: GoogleFonts.poppins(
+                  fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87)),
+          const SizedBox(height: 16),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _cargarCitas,
+              child: ListView.builder(
+                itemCount: _citas.length,
+                itemBuilder: (ctx, i) {
+                  final cita = _citas[i];
+                  final idCita = cita['clave'];
+                  final nombreMascota = cita['mascota_nombre'] ?? 'Sin nombre';
 
-                return _TarjetaCitaEstilista(
-                  cita: cita,
-                  idCita: idCita,
-                  onCambiarEstado: _cambiarEstado,
-                  onVerMascota: () => _abrirDetalleMascota(ctx, cita),
-                  onAgregarObservacion: () =>
-                      _abrirObservacion(ctx, idCita, cita),
-                );
-              },
+                  // 🕵️‍♂️ --- PRINTS DETECTIVES INICIO --- 🕵️‍♂️
+                  print('🔍 CITA DE MASCOTA: $nombreMascota');
+                  print('👉 DATOS EN servicios: ${cita['servicios']} | TIPO: ${cita['servicios'].runtimeType}');
+                  print('👉 DATOS EN servicios_nombres: ${cita['servicios_nombres']} | TIPO: ${cita['servicios_nombres'].runtimeType}');
+                  print('------------------------------------------------');
+                  // 🕵️‍♂️ --- PRINTS DETECTIVES FIN --- 🕵️‍♂️
+                  
+                  // Traducción del servicio
+                  final nombreServicio = traducirServicios(cita['servicios'] ?? cita['servicios_nombres']);
+                  final estado = cita['estado'] ?? 'Pendiente';
+
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      // 1. Al tocar cualquier parte de la tarjeta, se abre el detalle de la mascota
+                      onTap: () => _abrirDetalleMascota(context, cita),
+                      
+                      leading: CircleAvatar(
+                        radius: 25,
+                        backgroundColor: _primary.withOpacity(0.1),
+                        child: const Icon(Icons.pets, color: _primary),
+                      ),
+                      
+                      title: Text('Mascota: $nombreMascota',
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16)),
+                      
+                      subtitle: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Servicio: $nombreServicio\nEstado: $estado\nHora: ${cita['hora'] ?? '--:--'}',
+                          style: GoogleFonts.poppins(fontSize: 13, height: 1.4),
+                        ),
+                      ),
+                      
+                      // 2. Restauramos el menú para cambiar estado en el botón de la derecha
+                      trailing: PopupMenuButton<int>(
+                        icon: const Icon(Icons.more_vert, color: _primary),
+                        tooltip: 'Cambiar estado',
+                        onSelected: (nuevoEstadoId) => _cambiarEstado(idCita, nuevoEstadoId),
+                        itemBuilder: (context) => [
+                          if (estado != 'En proceso')
+                            const PopupMenuItem(
+                              value: 3, // ID 3: En proceso (según tu SQL)
+                              child: ListTile(
+                                leading: Icon(Icons.play_arrow, color: Colors.blue),
+                                title: Text('Iniciar Proceso'),
+                              ),
+                            ),
+                          if (estado == 'En proceso')
+                            const PopupMenuItem(
+                              value: 4, // ID 4: Completada (según tu SQL)
+                              child: ListTile(
+                                leading: Icon(Icons.check_circle, color: Colors.green),
+                                title: Text('Finalizar Cita'),
+                              ),
+                            ),
+                          const PopupMenuItem(
+                            value: 5, // ID 5: Cancelada
+                            child: ListTile(
+                              leading: Icon(Icons.cancel, color: Colors.red),
+                              title: Text('Cancelar Cita'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 
@@ -249,7 +308,7 @@ class _AgendaViewState extends State<_AgendaView> {
       context,
       MaterialPageRoute(
           builder: (_) => _PantallaDetalleMascota(
-              mascotaId: mascotaId, api: _api)),
+              mascotaId: mascotaId, citaActiva: cita, api: _api)),
     );
   }
 
@@ -495,13 +554,45 @@ class _HistorialViewState extends State<_HistorialView> {
     final ok = await _api.actualizarEstadoCita(idCita, nuevoId);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(ok
-            ? '¡Estado corregido!'
-            : 'Error al cambiar el estado.'),
+        content: Text(ok ? 'Estado actualizado' : 'Error al actualizar'),
         backgroundColor: ok ? Colors.green : Colors.red,
       ));
-      if (ok) _cargar();
+      if (ok) _cargar(); // Recarga la lista para ver el cambio
     }
+  }
+
+  // --- NUEVA FUNCIÓN: Dibuja las filas de detalles en el historial ---
+  Widget _infoFilaHistorial(IconData icon, String label, dynamic value) {
+    final textValue = (value == null || value.toString().isEmpty || value == 'null') ? '-' : value.toString();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4, left: 4, right: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: _primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: RichText(
+              text: TextSpan(
+                children: [
+                  TextSpan(
+                      text: '$label: ',
+                      style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black87)),
+                  TextSpan(
+                      text: textValue,
+                      style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          color: Colors.grey.shade700)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -539,8 +630,7 @@ class _HistorialViewState extends State<_HistorialView> {
               itemBuilder: (ctx, i) {
                 final cita = _citas[i];
                 final idCita = cita['clave'];
-                final nombreMascota =
-                    cita['mascota_nombre'] ?? 'Mascota';
+                final nombreMascota = cita['mascota_nombre'] ?? 'Mascota';
                 final fecha = cita['fecha'] ?? 'Sin fecha';
                 final estado = cita['estado'] ?? 'Completada';
 
@@ -567,36 +657,50 @@ class _HistorialViewState extends State<_HistorialView> {
                 }
 
                 return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
+                  margin: const EdgeInsets.only(bottom: 16),
                   color: colorCard,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(15)),
                   elevation: 1,
-                  child: ListTile(
-                    leading:
-                        Icon(iconCard, color: colorIcon, size: 36),
-                    title: Text('Mascota: $nombreMascota',
-                        style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.w600)),
-                    subtitle: Text('Estado: $estado\nFecha: $fecha',
-                        style: GoogleFonts.poppins(fontSize: 13)),
-                    isThreeLine: true,
-                    trailing: PopupMenuButton<int>(
-                      icon: Icon(Icons.edit,
-                          color: Colors.grey.shade700),
-                      tooltip: 'Corregir estado',
-                      onSelected: (nuevoId) =>
-                          _cambiarEstado(idCita, nuevoId),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                            value: 4,
-                            child: Text('Marcar como Completada')),
-                        PopupMenuItem(
-                            value: 6,
-                            child: Text('Marcar como Reprogramada')),
-                        PopupMenuItem(
-                            value: 7,
-                            child: Text('Marcar como No asistió')),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(iconCard, color: colorIcon, size: 36),
+                          title: Text('Mascota: $nombreMascota',
+                              style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600)),
+                          subtitle: Text('Estado: $estado\nFecha: $fecha',
+                              style: GoogleFonts.poppins(fontSize: 13)),
+                          isThreeLine: true,
+                          trailing: PopupMenuButton<int>(
+                            icon: Icon(Icons.edit,
+                                color: Colors.grey.shade700),
+                            tooltip: 'Corregir estado',
+                            onSelected: (nuevoId) =>
+                                _cambiarEstado(idCita, nuevoId),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                  value: 4,
+                                  child: Text('Marcar como Completada')),
+                              PopupMenuItem(
+                                  value: 6,
+                                  child: Text('Marcar como Reprogramada')),
+                              PopupMenuItem(
+                                  value: 7,
+                                  child: Text('Marcar como No asistió')),
+                            ],
+                          ),
+                        ),
+                        // --- AQUÍ ESTÁN LOS NUEVOS DETALLES DEL HISTORIAL ---
+                        const Divider(height: 16),
+                        _infoFilaHistorial(Icons.cleaning_services, 'Servicios', traducirServicios(cita['servicios'] ?? cita['servicios_nombres'])),
+                        _infoFilaHistorial(Icons.pets, 'Condición pelo', cita['condicion_pelo'] ?? '-'),
+                        _infoFilaHistorial(Icons.water_drop, 'Condición piel', cita['condicion_piel'] ?? '-'),
+                        _infoFilaHistorial(Icons.notes, 'Observaciones', cita['observaciones'] ?? 'Sin observaciones'),
                       ],
                     ),
                   ),
@@ -615,10 +719,11 @@ class _HistorialViewState extends State<_HistorialView> {
 // ─────────────────────────────────────────────────────────────────────────────
 class _PantallaDetalleMascota extends StatefulWidget {
   final int mascotaId;
+  final Map<String, dynamic> citaActiva;
   final ApiService api;
 
   const _PantallaDetalleMascota(
-      {required this.mascotaId, required this.api});
+      {required this.mascotaId, required this.citaActiva, required this.api});
 
   @override
   State<_PantallaDetalleMascota> createState() =>
@@ -638,13 +743,12 @@ class _PantallaDetalleMascotaState
 
   Future<void> _cargar() async {
     setState(() => _loading = true);
-    final res =
-        await widget.api.obtenerHistorialMascota(widget.mascotaId);
+    final res = await widget.api.obtenerHistorialMascota(widget.mascotaId);
     if (mounted) setState(() { _data = res; _loading = false; });
   }
 
   String _calcularEdad(String? fechaNacStr) {
-    if (fechaNacStr == null || fechaNacStr.isEmpty) {
+    if (fechaNacStr == null || fechaNacStr.isEmpty || fechaNacStr == 'null') {
       return 'No registrada';
     }
     try {
@@ -674,7 +778,7 @@ class _PantallaDetalleMascotaState
       appBar: AppBar(
         backgroundColor: _primary,
         iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('Ficha de Mascota',
+        title: Text('Ficha Clínica',
             style: GoogleFonts.poppins(
                 color: Colors.white,
                 fontWeight: FontWeight.bold)),
@@ -693,20 +797,14 @@ class _PantallaDetalleMascotaState
   }
 
   Widget _buildContent() {
-    final nombre =
-        _data!['mascota_nombre']?.toString() ?? 'Sin nombre';
+    final nombre = _data!['mascota_nombre']?.toString() ?? 'Sin nombre';
     final historial = (_data!['historial'] as List?) ?? [];
-
-    // La información detallada de la mascota puede venir en el
-    // primer item del historial o en datos propios del endpoint
-    // (el endpoint /estilista/mascotas/<id>/historial/ de Django
-    // sí incluye la info de la mascota en el nivel superior)
-    final mascotaInfo = _data; // usamos todo el map raíz
+    final mascotaInfo = _data; 
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // ── Tarjeta de identificación ──
+        // ── Tarjeta de identificación Médica ──
         Card(
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16)),
@@ -718,8 +816,7 @@ class _PantallaDetalleMascotaState
                 CircleAvatar(
                   radius: 45,
                   backgroundColor: _primary.withOpacity(0.1),
-                  child:
-                      const Icon(Icons.pets, size: 45, color: _primary),
+                  child: const Icon(Icons.pets, size: 45, color: _primary),
                 ),
                 const SizedBox(height: 12),
                 Text(nombre,
@@ -731,11 +828,19 @@ class _PantallaDetalleMascotaState
                 const Divider(),
                 const SizedBox(height: 8),
 
-                // Datos que el endpoint sí devuelve
-                _infoFila(Icons.pets, 'ID',
-                    mascotaInfo!['mascota_id']?.toString() ?? '-'),
-                _infoFila(Icons.format_list_numbered, 'Total citas',
-                    mascotaInfo['total']?.toString() ?? '0'),
+                // --- NUEVOS DATOS VITALES Y SERVICIO ACTUAL ---
+                _infoFila(Icons.category, 'Raza', mascotaInfo!['raza']?.toString() ?? widget.citaActiva['raza']?.toString() ?? 'Desconocida'),
+                _infoFila(Icons.cake, 'Edad', _calcularEdad(mascotaInfo['fechaNac']?.toString())),
+                _infoFila(Icons.male, 'Sexo', mascotaInfo['sexo']?.toString() ?? 'No especificado'),
+                _infoFila(Icons.monitor_weight, 'Peso', mascotaInfo['peso'] != null ? '${mascotaInfo['peso']} kg' : 'No registrado'),
+                _infoFila(Icons.format_list_numbered, 'Visitas previas', mascotaInfo['total']?.toString() ?? '0'),
+                
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Divider(thickness: 1.5),
+                ),
+                // --- EL SERVICIO DE LA CITA ACTUAL ---
+                _infoFila(Icons.cleaning_services, 'Servicio a realizar', traducirServicios(widget.citaActiva['servicios'] ?? widget.citaActiva['servicios_nombres'])),
               ],
             ),
           ),
@@ -744,7 +849,7 @@ class _PantallaDetalleMascotaState
         const SizedBox(height: 20),
 
         // ── Historial de servicios ──
-        Text('Historial de servicios',
+        Text('Historial Médico',
             style: GoogleFonts.poppins(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -755,26 +860,17 @@ class _PantallaDetalleMascotaState
           Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Text('Sin servicios previos.',
+              child: Text('Mascota de primer ingreso.',
                   style: GoogleFonts.poppins(
                       color: Colors.grey.shade600)),
             ),
           )
         else
           ...historial.map<Widget>((h) {
-            final servicios =
-                (h['servicios'] as List?)?.join(', ') ?? '-';
-            final condPelo =
-                (h['condicion_pelo'] ?? '').toString().isNotEmpty
-                    ? h['condicion_pelo']
-                    : '-';
-            final condPiel =
-                (h['condicion_piel'] ?? '').toString().isNotEmpty
-                    ? h['condicion_piel']
-                    : '-';
-            final obs = (h['observaciones'] ?? '').toString().isNotEmpty
-                ? h['observaciones']
-                : 'Sin observaciones.';
+            final servicios = traducirServicios(h['servicios']);
+            final condPelo = (h['condicion_pelo'] ?? '').toString().isNotEmpty ? h['condicion_pelo'] : '-';
+            final condPiel = (h['condicion_piel'] ?? '').toString().isNotEmpty ? h['condicion_piel'] : '-';
+            final obs = (h['observaciones'] ?? '').toString().isNotEmpty ? h['observaciones'] : 'Sin observaciones.';
 
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
@@ -782,8 +878,7 @@ class _PantallaDetalleMascotaState
                   borderRadius: BorderRadius.circular(12)),
               elevation: 1,
               child: ExpansionTile(
-                leading: const Icon(Icons.history_toggle_off,
-                    color: _primary),
+                leading: const Icon(Icons.history_toggle_off, color: _primary),
                 title: Text(
                   '${h['fecha'] ?? '-'}  ${h['hora'] ?? ''}',
                   style: GoogleFonts.poppins(
@@ -791,17 +886,13 @@ class _PantallaDetalleMascotaState
                 ),
                 subtitle: Text(h['estado'] ?? '-',
                     style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        color: Colors.orange.shade700)),
-                childrenPadding: const EdgeInsets.fromLTRB(
-                    16, 0, 16, 16),
+                        fontSize: 12, color: Colors.orange.shade700)),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _infoFila(
-                      Icons.cleaning_services, 'Servicios', servicios),
+                  _infoFila(Icons.cleaning_services, 'Servicios', servicios),
                   _infoFila(Icons.pets, 'Condición pelo', condPelo),
-                  _infoFila(
-                      Icons.water_drop, 'Condición piel', condPiel),
+                  _infoFila(Icons.water_drop, 'Condición piel', condPiel),
                   _infoFila(Icons.notes, 'Observaciones', obs),
                 ],
               ),
@@ -1100,4 +1191,70 @@ class _PerfilTrabajadorView extends StatelessWidget {
       onTap: alPresionar,
     );
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPER: TRADUCTOR Y EXTRACTOR DE SERVICIOS
+// ─────────────────────────────────────────────────────────────────────────────
+String traducirServicios(dynamic serviciosRaw) {
+  if (serviciosRaw == null) return 'Servicio general';
+  
+  final Map<int, String> catalogo = {
+    1: 'Baño básico', 2: 'Baño medicado', 3: 'Corte de pelo básico',
+    4: 'Corte de pelo especializado', 5: 'Cepillado y desenredado',
+    6: 'Corte de uñas', 7: 'Limpieza de oídos', 8: 'Limpieza dental',
+    9: 'Desparasitación externa', 10: 'Desparasitación interna',
+    11: 'Tratamiento de piel', 12: 'Spa canino', 13: 'Perfume y accesorios',
+    14: 'Baño antipulgas', 15: 'Baño y corte completo',
+  };
+
+  List<String> nombres = [];
+  
+  if (serviciosRaw is List) {
+    for (var item in serviciosRaw) {
+      // 🟢 AQUÍ ESTÁ LA SOLUCIÓN: Si el item es un "Mapa" (Objeto JSON)
+      if (item is Map) {
+        // Extraemos directamente el nombre que ya viene del servidor
+        if (item.containsKey('nombre') && item['nombre'] != null) {
+          nombres.add(item['nombre'].toString().trim());
+        } 
+        // Por si acaso no viene el nombre, pero sí el ID
+        else if (item.containsKey('servicio_id') && item['servicio_id'] != null) {
+          final id = int.tryParse(item['servicio_id'].toString());
+          if (id != null) nombres.add(catalogo[id] ?? 'Servicio #$id');
+        }
+      } 
+      // Las validaciones anteriores por si algún día manda otra cosa
+      else if (item is int) {
+        nombres.add(catalogo[item] ?? 'Servicio #$item');
+      } else if (item is String) {
+        final id = int.tryParse(item.trim());
+        if (id != null) {
+          nombres.add(catalogo[id] ?? 'Servicio #$id');
+        } else if (item.trim().isNotEmpty) {
+          nombres.add(item.trim()); 
+        }
+      }
+    }
+  } else if (serviciosRaw is int) {
+    nombres.add(catalogo[serviciosRaw] ?? 'Servicio #$serviciosRaw');
+  } else if (serviciosRaw is String) {
+    final cleaned = serviciosRaw.replaceAll(RegExp(r'[\[\]]'), '').trim();
+    if (cleaned.isNotEmpty) {
+      final partes = cleaned.split(',');
+      for (var p in partes) {
+        final pTrim = p.trim();
+        final id = int.tryParse(pTrim);
+        if (id != null) {
+          nombres.add(catalogo[id] ?? 'Servicio #$id');
+        } else if (pTrim.isNotEmpty) {
+          nombres.add(pTrim); 
+        }
+      }
+    }
+  }
+
+  if (nombres.isEmpty) return 'Servicio general';
+  
+  return nombres.toSet().join(', ');
 }

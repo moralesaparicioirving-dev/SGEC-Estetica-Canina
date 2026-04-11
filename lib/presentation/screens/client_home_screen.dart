@@ -483,7 +483,7 @@ class _PanelUltimoServicio extends StatelessWidget {
 // 3. TAB CATÁLOGO
 // ─────────────────────────────────────────────────────────────────────────────
 class _CatalogoView extends StatefulWidget {
-  const _CatalogoView();
+  const _CatalogoView({Key? key}) : super(key: key);
 
   @override
   State<_CatalogoView> createState() => _CatalogoViewState();
@@ -493,6 +493,9 @@ class _CatalogoViewState extends State<_CatalogoView> {
   final ApiService _api = ApiService();
   List<dynamic> _servicios = [];
   bool _loading = true;
+  
+  // 🟢 1. NUEVA VARIABLE: Guarda qué botón está presionado actualmente
+  String _categoriaSeleccionada = 'Todos'; 
 
   final Map<String, String> _tiempos = {
     'Baño básico': '30 a 45',
@@ -512,34 +515,120 @@ class _CatalogoViewState extends State<_CatalogoView> {
     'Baño y corte completo': '90 a 120',
   };
 
+  // 🟢 2. NUEVO DICCIONARIO: Le enseña a Flutter qué servicio va en qué categoría
+  final Map<String, String> _categoriasPorServicio = {
+    'Baño básico': 'Baños y Paquetes',
+    'Baño medicado': 'Baños y Paquetes',
+    'Baño antipulgas': 'Baños y Paquetes',
+    'Baño y corte completo': 'Baños y Paquetes',
+    'Corte de pelo básico': 'Peluquería y Estética',
+    'Corte de pelo especializado': 'Peluquería y Estética',
+    'Cepillado y desenredado': 'Peluquería y Estética',
+    'Perfume y accesorios': 'Peluquería y Estética',
+    'Corte de uñas': 'Higiene',
+    'Limpieza de oídos': 'Higiene',
+    'Limpieza dental': 'Higiene',
+    'Tratamiento de piel': 'Salud y Spa',
+    'Spa canino': 'Salud y Spa',
+    'Desparasitación externa': 'Salud y Spa',
+    'Desparasitación interna': 'Salud y Spa',
+  };
+
+  // 🟢 3. NUEVA LISTA: Los nombres de los botones que aparecerán arriba
+  final List<String> _listaCategorias = [
+    'Todos',
+    'Baños y Paquetes',
+    'Peluquería y Estética',
+    'Higiene',
+    'Salud y Spa'
+  ];
+
   @override
   void initState() {
     super.initState();
-    _api.obtenerServicios().then((s) =>
-        setState(() { _servicios = s; _loading = false; }));
+    _api.obtenerServicios().then((s) {
+      if (mounted) {
+        setState(() { _servicios = s; _loading = false; });
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return _loading
-        ? const Center(child: CircularProgressIndicator(color: _primary))
-        : ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: _servicios.length,
+    // Si tienes _primary definido fuera, puedes borrar esta línea. 
+    // Si marca error, actívala para usar el color principal de la app.
+    final Color _primary = Theme.of(context).primaryColor;
+
+    if (_loading) {
+      return Center(child: CircularProgressIndicator(color: _primary));
+    }
+
+    // 🟢 4. EL FILTRO MÁGICO: Solo deja pasar a los que coincidan con el botón
+    final serviciosFiltrados = _servicios.where((s) {
+      if (_categoriaSeleccionada == 'Todos') return true;
+      final nombre = s['nombre'] ?? '';
+      final categoriaDelServicio = _categoriasPorServicio[nombre] ?? 'Otros';
+      return categoriaDelServicio == _categoriaSeleccionada;
+    }).toList();
+
+    return Column(
+      children: [
+        // 🟢 5. LA BARRA DE BOTONES (ChoiceChips)
+        Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: _listaCategorias.length,
+            itemBuilder: (context, index) {
+              final categoria = _listaCategorias[index];
+              final isSelected = _categoriaSeleccionada == categoria;
+
+              return Padding(
+                padding: const EdgeInsets.only(right: 8.0),
+                child: ChoiceChip(
+                  label: Text(
+                    categoria,
+                    style: GoogleFonts.poppins(
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      color: isSelected ? Colors.white : Colors.black87,
+                    ),
+                  ),
+                  selected: isSelected,
+                  selectedColor: _primary,
+                  backgroundColor: Colors.grey.shade200,
+                  onSelected: (selected) {
+                    setState(() {
+                      // Al tocar un botón, cambiamos la categoría y Flutter recarga la lista
+                      _categoriaSeleccionada = categoria;
+                    });
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+        
+        // 🟢 6. TU LISTA ORIGINAL (pero ahora usa serviciosFiltrados)
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16, top: 4),
+            itemCount: serviciosFiltrados.length,
             itemBuilder: (ctx, i) {
-              final s = _servicios[i];
+              final s = serviciosFiltrados[i];
               final nombre = s['nombre'] ?? '';
               final desc = (s['descripcion'] ?? '').toString().isNotEmpty
                   ? s['descripcion']
                   : 'Sin descripción detallada.';
               final duracion = _tiempos[nombre] ?? 'Variable';
+              
               return Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 elevation: 2,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
                 child: ExpansionTile(
-                  leading: const Icon(Icons.pets, color: _primary),
+                  leading: Icon(Icons.pets, color: _primary),
                   title: Text(nombre,
                       style: GoogleFonts.poppins(
                           fontWeight: FontWeight.bold)),
@@ -575,7 +664,10 @@ class _CatalogoViewState extends State<_CatalogoView> {
                 ),
               );
             },
-          );
+          ),
+        ),
+      ],
+    );
   }
 }
 
