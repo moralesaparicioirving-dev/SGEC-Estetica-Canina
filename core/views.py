@@ -54,19 +54,13 @@ def _calcular_precio(precio_base, tamano_clave):
 
 
 def _hora_24(hora_str, periodo):
-    """
-    Convierte hora en formato HH:MM + periodo AM/PM a hora 24h HH:MM.
-    El input `hora_str` viene del <input type=time> que ya da 24h,
-    pero si la lógica quiere reinterpretarlo con AM/PM lo hacemos aquí.
-    Reglas:
-      AM: 12:xx -> 00:xx  |  resto igual
-      PM: 12:xx -> 12:xx  |  resto +12h
-    """
     h, m = map(int, hora_str.split(':')[:2])
+    if h > 12:
+        return f"{h:02d}:{m:02d}"
     if periodo == 'AM':
         if h == 12:
             h = 0
-    else:  # PM
+    else:
         if h != 12:
             h += 12
     return f"{h:02d}:{m:02d}"
@@ -100,28 +94,42 @@ def _validar_horario_laboral(fecha_str, hora_str, periodo):
 
 
 def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_cita_id=None):
-    """
-    RF-W12: Bloquea si hay solapamiento dentro de un bloque de 2 horas en cualquier dirección.
-    """
-    from datetime import datetime as dt, timedelta, time
+    from datetime import datetime as dt, timedelta
     hora_24 = _hora_24(hora_str, periodo)
     hora_dt = dt.strptime(hora_24, '%H:%M')
 
-    # Calcular rango con manejo de medianoche
     base = dt(2000, 1, 1, hora_dt.hour, hora_dt.minute)
-    desde = (base - timedelta(hours=2))
-    hasta = (base + timedelta(hours=2))
-
-    # Convertir a strings HH:MM:SS para comparar con la BD
-    hora_desde = desde.strftime('%H:%M:%S')
-    hora_hasta = hasta.strftime('%H:%M:%S')
+    desde_dt = max(base - timedelta(hours=2), dt(2000, 1, 1, 0, 0))
+    hasta_dt = min(base + timedelta(hours=2), dt(2000, 1, 1, 23, 59))
 
     qs = DetalleCita.objects.filter(
         empleado_id=empleado_id,
         cita__fecha=fecha,
-        cita__hora__gt=hora_desde,
-        cita__hora__lt=hora_hasta,
-    ).exclude(cita__estado_cita__nombre__in=['Cancelada', 'No asistio'])
+    ).exclude(
+        cita__estado_cita__nombre__in=['Cancelada', 'No asistio']
+    ).select_related('cita')
+
+    if excluir_cita_id:
+        qs = qs.exclude(cita__clave=excluir_cita_id)
+
+    for detalle in qs:
+        cita = detalle.cita
+        if not cita.hora:
+            continue
+        hora_existente_24 = _hora_24(cita.hora.strftime('%H:%M'), cita.indicador_tiempo or 'AM')
+        cita_dt = dt.strptime(f"2000-01-01 {hora_existente_24}", '%Y-%m-%d %H:%M')
+        if desde_dt < cita_dt < hasta_dt:
+            try:
+                emp = Empleado.objects.get(clave=empleado_id)
+                hora_display = cita_dt.strftime('%I:%M').lstrip('0') or '12'
+                return (
+                    f"El estilista {emp.nombre} {emp.primerapel} ya tiene una cita "
+                    f"a las {hora_display} {cita.indicador_tiempo or ''}. "
+                    f"Se requieren al menos 2 horas entre citas."
+                )
+            except Exception:
+                return "El estilista ya tiene una cita dentro del rango de 2 horas."
+    return None
 
     if excluir_cita_id:
         qs = qs.exclude(cita__clave=excluir_cita_id)
@@ -932,6 +940,9 @@ def api_pagos(request):
         qs = Pago.objects.select_related('cita__mascota__cliente', 'tipo_pago', 'registrado_por').all().order_by('-fecha_pago')
         if q:
             qs = qs.filter(Q(cita__mascota__cliente__nombre__icontains=q) | Q(cita__mascota__nombre__icontains=q))
+        cliente_id = request.GET.get('cliente_id')
+        if cliente_id:
+            qs = qs.filter(cita__mascota__cliente__clave=cliente_id)
         data = [{
             "clave": p.clave,
             "fecha_pago": p.fecha_pago.strftime('%Y-%m-%d %H:%M'),
@@ -1413,7 +1424,7 @@ def api_estilista_mascota_historial(request, mascota_id):
     citas = Cita.objects.filter(mascota=mascota).select_related('estado_cita').order_by('-fecha', '-hora')
     historial = []
     for c in citas:
-        detalles = DetalleCita.objects.filter(cita=c).select_related('servicio')
+        detalles = DetalleCita.objects.filter(cita=c).select_related('servicio', 'empleado')
         historial.append({
             "cita_id":        c.clave,
             "fecha":          str(c.fecha),
@@ -1423,6 +1434,7 @@ def api_estilista_mascota_historial(request, mascota_id):
             "condicion_pelo": c.condicion_pelo or '',
             "condicion_piel": c.condicion_piel or '',
             "servicios": [d.servicio.nombre for d in detalles],
+            "empleados": [f"{d.empleado.nombre} {d.empleado.primerapel}" for d in detalles],
         })
     return JsonResponse({
         "ok": True,
@@ -1431,7 +1443,6 @@ def api_estilista_mascota_historial(request, mascota_id):
         "historial":    historial,
         "total":        len(historial),
     })
-
 
 @csrf_exempt
 def api_estilista_actualizar_mascota(request, pk):

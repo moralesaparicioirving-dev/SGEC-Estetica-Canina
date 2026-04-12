@@ -571,12 +571,19 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
       </div>
       <div class="tab-pane active" id="pagos-historial">
         <div class="rep-summary">
-          <div class="rep-sum-card"><div class="val" id="p-total">—</div><div class="lbl">💰 Total Ingresos</div></div>
-          <div class="rep-sum-card"><div class="val" id="p-count">—</div><div class="lbl">📋 Pagos Registrados</div></div>
-        </div>
-        <div class="toolbar">
-          <div class="search-wrap"><span>🔍</span><input type="text" id="searchPagos" placeholder="Buscar cliente o mascota..." oninput="filtrarPagos()"></div>
-        </div>
+  <div class="rep-sum-card"><div class="val" id="p-total">—</div><div class="lbl">💰 Total Ingresos</div></div>
+  <div class="rep-sum-card"><div class="val" id="p-count">—</div><div class="lbl">📋 Pagos Registrados</div></div>
+  <div class="rep-sum-card"><div class="val" id="p-promedio">—</div><div class="lbl">📊 Promedio por Visita</div></div>
+</div>
+<div class="toolbar" style="flex-wrap:wrap;gap:10px;">
+  <div class="search-wrap"><span>🔍</span><input type="text" id="searchPagos" placeholder="Buscar cliente o mascota..." oninput="filtrarPagos()"></div>
+  <input type="date" id="pago-filtro-desde" class="form-control" style="width:160px;" oninput="filtrarPagos()" title="Desde">
+  <input type="date" id="pago-filtro-hasta" class="form-control" style="width:160px;" oninput="filtrarPagos()" title="Hasta">
+  <select id="pago-filtro-tipo" class="form-control" style="width:180px;" onchange="filtrarPagos()">
+    <option value="">— Tipo de pago —</option>
+  </select>
+  <button class="btn btn-outline btn-sm" onclick="limpiarFiltrosPagos()">✖ Limpiar</button>
+</div>
         <div class="card">
           <div class="card-body" style="padding:0"><div class="tbl-wrap"><table id="tblPagos">
             <thead><tr><th>#</th><th>Fecha</th><th>Cliente</th><th>Mascota</th><th>Cita #</th><th>Monto</th><th>Tipo</th><th>Registrado por</th></tr></thead>
@@ -908,7 +915,29 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
 <div class="overlay" id="overlayHistorial">
   <div class="modal modal-lg">
     <div class="modal-head"><div><h3>📋 Historial de Citas</h3><p id="histMascNombre">Mascota</p></div><button class="modal-x" onclick="cerrarModal('overlayHistorial')">✕</button></div>
-    <div class="modal-body" id="historialBody"><p style="color:var(--text3)">Cargando...</p></div>
+    <div class="modal-body">
+      <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <label style="font-size:11px;font-weight:600;color:var(--text2);display:block;margin-bottom:3px;">Desde</label>
+          <input type="date" id="ger-hist-desde" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;" oninput="filtrarHistorialGer()">
+        <input type="date" id="ger-hist-desde" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" oninput="filtrarHistorialGer()">
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:600;color:var(--text2);display:block;margin-bottom:3px;">Hasta</label>
+          <input type="date" id="ger-hist-hasta" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;" oninput="filtrarHistorialGer()">
+          <input type="date" id="ger-hist-hasta" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" oninput="filtrarHistorialGer()">
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:600;color:var(--text2);display:block;margin-bottom:3px;">Servicio</label>
+          <select id="ger-hist-servicio" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;" onchange="filtrarHistorialGer()">
+            <select id="ger-hist-servicio" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" onchange="filtrarHistorialGer()">
+            <option value="">— Todos —</option>
+          </select>
+        </div>
+        <button onclick="limpiarHistorialGer()" class="btn btn-outline btn-sm">✖ Limpiar</button>
+      </div>
+      <div id="historialBody"><p style="color:var(--text3)">Cargando...</p></div>
+    </div>
     <div class="modal-foot"><button class="btn btn-outline" onclick="cerrarModal('overlayHistorial')">Cerrar</button></div>
   </div>
 </div>
@@ -1403,6 +1432,7 @@ function renderClientes(rows){
       <td><div class="btn-group">
   <button class="btn btn-outline btn-xs" onclick="verCliente(${c.clave})" title="Ver detalle">👁</button>
   <button class="btn btn-gold btn-xs" onclick="editarCliente(${c.clave})" title="Editar">✏️</button>
+  <button class="btn btn-danger btn-xs" onclick="toggleCliente(${c.clave},'${c.estado}')"
   <button class="btn btn-danger btn-xs" onclick="toggleCliente(${c.clave},'${c.estado}')" title="${c.estado==='Activo'?'Desactivar':'Activar'}">${c.estado==='Activo'?'🔴':'🟢'}</button>
 </div></td>
     </tr>`).join('')
@@ -1419,12 +1449,11 @@ async function verCliente(id){
   document.getElementById('clienteVerNombre').textContent=`${c.nombre} ${c.primerApel} ${c.segApel||''}`;
   const tels=c.telefonos&&c.telefonos.length?c.telefonos.map(t=>t.telefono).join(', '):'—';
   const mascotas=c.mascotas&&c.mascotas.length?c.mascotas.map(m=>`<span class="badge badge-purple">🐾 ${m.nombre}</span>`).join(' '):'<span style="color:var(--text3)">Sin mascotas</span>';
-  // Cargar citas del cliente
   const rc=await fetch(`/api/citas?cliente_id=${id}`);const dc=await rc.json();
   const citas=dc.data||[];
   const totalCitas=citas.length;
-  const citasProgramadas=citas.filter(c=>c.estado.toLowerCase().includes('programad')||c.estado.toLowerCase().includes('pendiente')).length;
-  const citasRealizadas=citas.filter(c=>c.estado.toLowerCase().includes('complet')||c.estado.toLowerCase().includes('realiz')).length;
+  const citasProgramadas=citas.filter(ci=>ci.estado.toLowerCase().includes('programad')||ci.estado.toLowerCase().includes('pendiente')).length;
+  const citasRealizadas=citas.filter(ci=>ci.estado.toLowerCase().includes('complet')||ci.estado.toLowerCase().includes('realiz')).length;
   const citasHtml=citas.length?citas.slice(0,5).map(ci=>`
     <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
       <span>${ci.fecha} · ${ci.hora} — <strong>${ci.mascota_nombre}</strong></span>
@@ -1436,7 +1465,6 @@ async function verCliente(id){
       <div class="form-group"><label class="form-label">Correo</label><div style="color:var(--text)">${c.correo||'—'}</div></div>
       <div class="form-group"><label class="form-label">Teléfono(s)</label><div style="color:var(--text)">${tels}</div></div>
       <div class="form-group"><label class="form-label">Estado</label>${badgeEstado(c.estado)}</div>
-      <div class="form-group"><label class="form-label">Fecha de registro</label><div style="color:var(--text)">${c.fecha_registro||'—'}</div></div>
     </div>
     <div style="margin-bottom:16px;">
       <label class="form-label">Mascotas</label>
@@ -1448,7 +1476,20 @@ async function verCliente(id){
       <div class="rep-sum-card" style="flex:1;min-width:120px;"><div class="val">${citasRealizadas}</div><div class="lbl">Realizadas</div></div>
     </div>
     <label class="form-label">Últimas Citas</label>
-    <div style="margin-top:8px;">${citasHtml}</div>`;
+    <div style="margin-top:8px;">${citasHtml}</div>
+    <div style="margin-top:16px;">
+      <label class="form-label">Historial de Pagos</label>
+      <div style="margin-top:8px;" id="clienteVerPagos"><p style="color:var(--text3);font-size:13px">Cargando pagos...</p></div>
+    </div>`;
+  // Cargar pagos del cliente
+  const rp=await fetch(`/api/pagos/?cliente_id=${id}`);const dp=await rp.json();
+  const pagos=dp.data||[];
+  document.getElementById('clienteVerPagos').innerHTML=pagos.length
+    ?pagos.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
+      <span>${p.fecha_pago} — <strong>${p.mascota_nombre}</strong> · ${p.tipo_pago}</span>
+      <strong style="color:var(--green)">${fmtMoney(p.monto_total)}</strong>
+    </div>`).join('')
+    :'<p style="color:var(--text3);font-size:13px">Sin pagos registrados</p>';
 }
 
 function abrirModalCliente(){
@@ -1612,16 +1653,66 @@ async function toggleMascota(id,estadoActual){
     else toast(d.error||'Error','err');
   },'⚡ Cambiar','btn-primary');
 }
-async function verHistorialMascota(id,nombre){
-  document.getElementById('histMascNombre').textContent=`🐾 ${nombre}`;
-  document.getElementById('historialBody').innerHTML='<p style="color:var(--text3)">Cargando...</p>';
+let allHistorialGer = [];
+
+async function verHistorialMascota(id, nombre){
+  document.getElementById('histMascNombre').textContent = `🐾 ${nombre}`;
+  document.getElementById('historialBody').innerHTML = '<p style="color:var(--text3)">Cargando...</p>';
+  document.getElementById('ger-hist-desde').value = '';
+  document.getElementById('ger-hist-hasta').value = '';
+  document.getElementById('ger-hist-servicio').value = '';
   abrirOverlay('overlayHistorial');
-  const r=await fetch(`/api/estilista/mascotas/${id}/historial/`);const d=await r.json();
-  if(!d.ok){document.getElementById('historialBody').innerHTML='<p style="color:var(--red)">Error al cargar</p>';return;}
-  const hist=d.historial||[];
-  document.getElementById('historialBody').innerHTML=hist.length
-    ?hist.map(h=>`<div class="hist-item"><div class="hist-head"><span class="hist-fecha">📅 ${h.fecha} · ${h.hora}</span>${badgeEstado(h.estado)}</div><div class="hist-srv">✂️ ${h.servicios.join(', ')||'Sin servicios'}</div>${h.observaciones?`<div class="hist-obs">📝 ${h.observaciones}</div>`:''}</div>`).join('')
-    :'<p style="color:var(--text3);text-align:center;padding:20px">Sin historial de citas</p>';
+
+  const r = await fetch(`/api/estilista/mascotas/${id}/historial/`);
+  const d = await r.json();
+  if(!d.ok){ document.getElementById('historialBody').innerHTML='<p style="color:var(--red)">Error al cargar</p>'; return; }
+
+  allHistorialGer = d.historial || [];
+
+  // Poblar selector de servicios
+  const sel = document.getElementById('ger-hist-servicio');
+  const serviciosVistos = new Map();
+  allHistorialGer.forEach(h => (h.servicios||[]).forEach(s => {
+    if(!serviciosVistos.has(s)) serviciosVistos.set(s, s);
+  }));
+  sel.innerHTML = '<option value="">— Todos —</option>';
+  serviciosVistos.forEach((nombre) => {
+    sel.innerHTML += `<option value="${nombre}">${nombre}</option>`;
+  });
+
+  renderHistorialGer(allHistorialGer);
+}
+
+function renderHistorialGer(hist){
+  document.getElementById('historialBody').innerHTML = hist.length
+    ? hist.map(h=>`<div class="hist-item">
+        <div class="hist-head">
+          <span class="hist-fecha">📅 ${h.fecha} · ${h.hora}</span>
+          ${badgeEstado(h.estado)}
+        </div>
+        <div class="hist-srv">✂️ ${(h.servicios&&h.servicios.length)?h.servicios.join(', '):'Sin servicios'}</div>
+        ${h.empleados&&h.empleados.length?`<div class="hist-srv">👤 <strong>Atendido por:</strong> ${[...new Set(h.empleados)].join(', ')}</div>`:''}
+        ${h.observaciones?`<div class="hist-obs">📝 ${h.observaciones}</div>`:''}
+      </div>`).join('')
+    : '<p style="color:var(--text3);text-align:center;padding:20px">Sin historial de citas</p>';
+}
+
+function filtrarHistorialGer(){
+  const desde = document.getElementById('ger-hist-desde').value;
+  const hasta = document.getElementById('ger-hist-hasta').value;
+  const servicio = document.getElementById('ger-hist-servicio').value;
+  let resultado = allHistorialGer;
+  if(desde) resultado = resultado.filter(h => h.fecha >= desde);
+  if(hasta) resultado = resultado.filter(h => h.fecha <= hasta);
+  if(servicio) resultado = resultado.filter(h => (h.servicios||[]).includes(servicio));
+  renderHistorialGer(resultado);
+}
+
+function limpiarHistorialGer(){
+  document.getElementById('ger-hist-desde').value = '';
+  document.getElementById('ger-hist-hasta').value = '';
+  document.getElementById('ger-hist-servicio').value = '';
+  renderHistorialGer(allHistorialGer);
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -1710,12 +1801,50 @@ function pedirEliminar(id,nombre){
 async function loadPagos(){
   await loadCatalogos();
   const r=await fetch('/api/pagos');const d=await r.json();
-  allPagos=d.data||[];renderPagos(allPagos);
-  const total=allPagos.reduce((s,p)=>s+parseFloat(p.monto_total),0);
-  document.getElementById('p-total').textContent=fmtMoney(total);
-  document.getElementById('p-count').textContent=allPagos.length;
+  allPagos=d.data||[];
+
+  // Poblar selector de tipos de pago
+  const sel=document.getElementById('pago-filtro-tipo');
+  const tiposVistos=new Map();
+  allPagos.forEach(p=>{ if(!tiposVistos.has(p.tipo_pago)) tiposVistos.set(p.tipo_pago,p.tipo_pago); });
+  sel.innerHTML='<option value="">— Tipo de pago —</option>';
+  tiposVistos.forEach(t=>{ sel.innerHTML+=`<option value="${t}">${t}</option>`; });
+
+  actualizarResumenPagos(allPagos);
+  renderPagos(allPagos);
 }
-function filtrarPagos(){const q=document.getElementById('searchPagos').value.toLowerCase();renderPagos(allPagos.filter(p=>(p.cliente_nombre+p.mascota_nombre).toLowerCase().includes(q)));}
+
+function actualizarResumenPagos(rows){
+  const total=rows.reduce((s,p)=>s+parseFloat(p.monto_total),0);
+  const promedio=rows.length?total/rows.length:0;
+  document.getElementById('p-total').textContent=fmtMoney(total);
+  document.getElementById('p-count').textContent=rows.length;
+  document.getElementById('p-promedio').textContent=fmtMoney(promedio);
+}
+
+function filtrarPagos(){
+  const q=document.getElementById('searchPagos').value.toLowerCase();
+  const desde=document.getElementById('pago-filtro-desde').value;
+  const hasta=document.getElementById('pago-filtro-hasta').value;
+  const tipo=document.getElementById('pago-filtro-tipo').value;
+  let rows=allPagos;
+  if(q) rows=rows.filter(p=>(p.cliente_nombre+p.mascota_nombre).toLowerCase().includes(q));
+  if(desde) rows=rows.filter(p=>p.fecha_pago>=desde);
+  if(hasta) rows=rows.filter(p=>p.fecha_pago<=hasta);
+  if(tipo) rows=rows.filter(p=>p.tipo_pago===tipo);
+  actualizarResumenPagos(rows);
+  renderPagos(rows);
+}
+
+function limpiarFiltrosPagos(){
+  document.getElementById('searchPagos').value='';
+  document.getElementById('pago-filtro-desde').value='';
+  document.getElementById('pago-filtro-hasta').value='';
+  document.getElementById('pago-filtro-tipo').value='';
+  actualizarResumenPagos(allPagos);
+  renderPagos(allPagos);
+}
+
 function renderPagos(rows){
   document.querySelector('#tblPagos tbody').innerHTML=rows.length
     ?rows.map(p=>`<tr>

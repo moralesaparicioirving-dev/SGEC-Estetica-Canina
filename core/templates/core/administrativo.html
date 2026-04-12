@@ -298,19 +298,35 @@ tbody tr:last-child td{border-bottom:none;}
 
     <!-- CITAS -->
     <div class="page-content" id="citas">
-      <h1 class="page-title">Citas</h1>
-      <div class="data-table">
-        <div class="table-toolbar">
-          <div class="table-search">🔍<input type="text" id="searchCita" placeholder="Buscar por mascota o dueño..." oninput="filtrarCitas()"></div>
-          <button class="btn-action btn-primary" onclick="abrirModalCita('nuevo')">➕ Nueva Cita</button>
-        </div>
-        <table id="tablaCitas">
-          <thead><tr><th>ID</th><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Cliente</th><th>Servicios</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody id="tbodyCitas"><tr><td colspan="9" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
-        </table>
-      </div>
+  <h1 class="page-title">Citas</h1>
+  <div class="data-table">
+    <div class="table-toolbar">
+      <div class="table-search">🔍<input type="text" id="searchCita" placeholder="Buscar por mascota o dueño..." oninput="filtrarCitas()"></div>
+      <button class="btn-action btn-primary" onclick="abrirModalCita('nuevo')">➕ Nueva Cita</button>
     </div>
-
+    <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:12px 0 4px;">
+      <div>
+        <label style="font-size:12px;font-weight:600;color:#858796;display:block;margin-bottom:4px;">Desde</label>
+        <input type="date" id="filtro-fecha-desde" class="form-control" style="width:160px;" oninput="filtrarCitas()">
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:600;color:#858796;display:block;margin-bottom:4px;">Hasta</label>
+        <input type="date" id="filtro-fecha-hasta" class="form-control" style="width:160px;" oninput="filtrarCitas()">
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:600;color:#858796;display:block;margin-bottom:4px;">Servicio</label>
+        <select id="filtro-servicio" class="form-control" style="width:200px;" onchange="filtrarCitas()">
+          <option value="">— Todos los servicios —</option>
+        </select>
+      </div>
+      <button class="btn-action" style="background:#858796;color:white;" onclick="limpiarFiltrosCitas()">✖ Limpiar</button>
+    </div>
+    <table id="tablaCitas">
+      <thead><tr><th>ID</th><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Cliente</th><th>Servicios</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody id="tbodyCitas"><tr><td colspan="9" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
+    </table>
+  </div>
+</div>
     <!-- DISPONIBILIDAD -->
     <div class="page-content" id="disponibilidad">
       <h1 class="page-title">Disponibilidad</h1>
@@ -438,10 +454,33 @@ tbody tr:last-child td{border-bottom:none;}
 <div class="modal-overlay" id="modalMascotaVer">
   <div class="modal-box modal-lg">
     <div class="modal-header"><div><h3>🐶 Detalle de Mascota</h3><p>Información completa</p></div><button class="modal-close-btn" onclick="cerrarModal('modalMascotaVer')">✕</button></div>
-    <div class="modal-body"><div class="detail-grid" id="mascotaVerContenido"></div></div>
+    <div class="modal-body">
+      <div class="detail-grid" id="mascotaVerContenido"></div>
+      <hr style="margin:20px 0;">
+      <h4 style="font-size:14px;font-weight:700;color:#1a1f2e;margin-bottom:12px;">📋 Historial de Citas</h4>
+      <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <label style="font-size:11px;font-weight:600;color:#858796;display:block;margin-bottom:3px;">Desde</label>
+          <input type="date" id="hist-fecha-desde" class="form-control" style="width:150px;" oninput="filtrarHistorial()">
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:600;color:#858796;display:block;margin-bottom:3px;">Hasta</label>
+          <input type="date" id="hist-fecha-hasta" class="form-control" style="width:150px;" oninput="filtrarHistorial()">
+        </div>
+        <div>
+          <label style="font-size:11px;font-weight:600;color:#858796;display:block;margin-bottom:3px;">Servicio</label>
+          <select id="hist-servicio" class="form-control" style="width:180px;" onchange="filtrarHistorial()">
+            <option value="">— Todos —</option>
+          </select>
+        </div>
+        <button class="btn-action" style="background:#858796;color:white;padding:6px 12px;" onclick="limpiarHistorial()">✖ Limpiar</button>
+      </div>
+      <div id="historialCitasContenido" style="max-height:300px;overflow-y:auto;"></div>
+    </div>
     <div class="modal-footer"><button class="btn-action btn-secondary" onclick="cerrarModal('modalMascotaVer')">Cerrar</button></div>
   </div>
 </div>
+
 
 <div class="modal-overlay" id="modalMascotaBaja">
   <div class="modal-box modal-sm">
@@ -978,8 +1017,12 @@ function abrirModalMascota(modo,data=null){
   limpiarErrores(['err-masc-nombre','err-masc-cliente','err-masc-raza']);
   document.getElementById('modalMascota').classList.add('open');
 }
+let allHistorialMascota = [];
+
 async function verMascota(pk){
-  const masc=allMascotas.find(m=>m.clave===pk);if(!masc) return;
+  const masc = allMascotas.find(m => m.clave === pk);
+  if(!masc) return;
+
   document.getElementById('mascotaVerContenido').innerHTML=`
     <div class="detail-item"><div class="detail-key">ID</div><div class="detail-val">#${String(masc.clave).padStart(3,'0')}</div></div>
     <div class="detail-item"><div class="detail-key">Nombre</div><div class="detail-val">${masc.nombre}</div></div>
@@ -991,7 +1034,72 @@ async function verMascota(pk){
     <div class="detail-item"><div class="detail-key">Dueño</div><div class="detail-val">${masc.cliente_nombre}</div></div>
     <div class="detail-item"><div class="detail-key">Estado</div><div class="detail-val"><span class="status-badge ${masc.estado.toLowerCase()==='activo'?'status-activo':'status-inactivo'}">${masc.estado}</span></div></div>
     <div class="detail-item full"><div class="detail-key">Observaciones</div><div class="detail-val">${masc.observaciones||'—'}</div></div>`;
+
+  // Limpiar filtros del historial
+  document.getElementById('hist-fecha-desde').value = '';
+  document.getElementById('hist-fecha-hasta').value = '';
+  document.getElementById('hist-servicio').value = '';
+
+  // Cargar historial de citas de esta mascota
+  const r = await apiFetch('/api/citas?cliente_id=' + masc.cliente_id);
+  allHistorialMascota = r.ok ? r.data.filter(c => c.mascota_id === masc.clave) : [];
+
+  // Poblar selector de servicios del historial
+  const sel = document.getElementById('hist-servicio');
+  const serviciosVistos = new Map();
+  allHistorialMascota.forEach(c => (c.servicios||[]).forEach(s => {
+    if(!serviciosVistos.has(s.servicio_id)) serviciosVistos.set(s.servicio_id, s.servicio_nombre);
+  }));
+  sel.innerHTML = '<option value="">— Todos —</option>';
+  serviciosVistos.forEach((nombre, id) => {
+    sel.innerHTML += `<option value="${id}">${nombre}</option>`;
+  });
+
+  renderHistorial(allHistorialMascota);
   document.getElementById('modalMascotaVer').classList.add('open');
+}
+
+function renderHistorial(data){
+  const div = document.getElementById('historialCitasContenido');
+  if(!data.length){
+    div.innerHTML = '<p style="text-align:center;color:#858796;padding:20px;">Sin citas registradas.</p>';
+    return;
+  }
+  div.innerHTML = data.map(c => {
+    const srvs = (c.servicios||[]).map(s =>
+      `<span style="background:#eef2ff;color:#4e73df;border-radius:4px;padding:2px 7px;font-size:11px;margin-right:4px;">${s.servicio_nombre}</span>`
+    ).join('');
+    const empleados = [...new Set((c.servicios||[]).map(s => s.empleado_nombre).filter(Boolean))].join(', ') || '—';
+    return `<div style="border:1px solid #e3e6f0;border-radius:8px;padding:12px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="color:#1a1f2e;">${c.fecha} ${c.hora} ${c.indicador_tiempo||''}</strong>
+        <span class="status-badge status-${c.estado.toLowerCase().replace(' ','-')}">${c.estado}</span>
+      </div>
+      <div style="margin-bottom:4px;">${srvs||'—'}</div>
+      <div style="font-size:12px;color:#858796;">👤 ${empleados}</div>
+      ${c.observaciones?`<div style="font-size:12px;color:#6c757d;margin-top:4px;">📝 ${c.observaciones}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+function filtrarHistorial(){
+  const desde = document.getElementById('hist-fecha-desde').value;
+  const hasta = document.getElementById('hist-fecha-hasta').value;
+  const servicio = document.getElementById('hist-servicio').value;
+  let resultado = allHistorialMascota;
+  if(desde) resultado = resultado.filter(c => c.fecha >= desde);
+  if(hasta) resultado = resultado.filter(c => c.fecha <= hasta);
+  if(servicio) resultado = resultado.filter(c =>
+    (c.servicios||[]).some(s => String(s.servicio_id) === servicio)
+  );
+  renderHistorial(resultado);
+}
+
+function limpiarHistorial(){
+  document.getElementById('hist-fecha-desde').value = '';
+  document.getElementById('hist-fecha-hasta').value = '';
+  document.getElementById('hist-servicio').value = '';
+  renderHistorial(allHistorialMascota);
 }
 function editarMascota(pk){const masc=allMascotas.find(m=>m.clave===pk);if(masc)abrirModalMascota('editar',masc);}
 function bajaMascota(pk,nombre){currentBajaId=pk;document.getElementById('baja-masc-nombre').textContent=nombre;document.getElementById('modalMascotaBaja').classList.add('open');}
@@ -1018,8 +1126,22 @@ async function confirmarBajaMascota(){
 
 // ─── CITAS ────────────────────────────────────────────────────────────────────
 async function cargarCitas(){
-  const r=await apiFetch('/api/citas');
-  allCitas=r.ok?r.data:[];renderCitas(allCitas);
+  const r = await apiFetch('/api/citas');
+  allCitas = r.ok ? r.data : [];
+
+  // Poblar selector de servicios con los que existen en las citas cargadas
+  const sel = document.getElementById('filtro-servicio');
+  const serviciosVistos = new Map();
+  allCitas.forEach(c => (c.servicios || []).forEach(s => {
+    if(!serviciosVistos.has(s.servicio_id))
+      serviciosVistos.set(s.servicio_id, s.servicio_nombre);
+  }));
+  sel.innerHTML = '<option value="">— Todos los servicios —</option>';
+  serviciosVistos.forEach((nombre, id) => {
+    sel.innerHTML += `<option value="${id}">${nombre}</option>`;
+  });
+
+  renderCitas(allCitas);
 }
 function renderCitas(data){
   const tbody=document.getElementById('tbodyCitas');
@@ -1045,8 +1167,32 @@ function renderCitas(data){
   }).join('');
 }
 function filtrarCitas(){
-  const q=document.getElementById('searchCita').value.toLowerCase();
-  renderCitas(q?allCitas.filter(c=>c.mascota_nombre.toLowerCase().includes(q)||c.cliente_nombre.toLowerCase().includes(q)):allCitas);
+  const q = document.getElementById('searchCita').value.toLowerCase();
+  const desde = document.getElementById('filtro-fecha-desde').value;
+  const hasta = document.getElementById('filtro-fecha-hasta').value;
+  const servicio = document.getElementById('filtro-servicio').value;
+
+  let resultado = allCitas;
+
+  if(q) resultado = resultado.filter(c =>
+    c.mascota_nombre.toLowerCase().includes(q) ||
+    c.cliente_nombre.toLowerCase().includes(q)
+  );
+  if(desde) resultado = resultado.filter(c => c.fecha >= desde);
+  if(hasta) resultado = resultado.filter(c => c.fecha <= hasta);
+  if(servicio) resultado = resultado.filter(c =>
+    c.servicios && c.servicios.some(s => String(s.servicio_id) === servicio)
+  );
+
+  renderCitas(resultado);
+}
+
+function limpiarFiltrosCitas(){
+  document.getElementById('searchCita').value = '';
+  document.getElementById('filtro-fecha-desde').value = '';
+  document.getElementById('filtro-fecha-hasta').value = '';
+  document.getElementById('filtro-servicio').value = '';
+  renderCitas(allCitas);
 }
 
 // Mascota cambia => actualizar talla
