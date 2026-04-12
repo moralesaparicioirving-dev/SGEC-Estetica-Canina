@@ -812,7 +812,7 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
         <div class="form-group"><label class="form-label">Cliente propietario <span class="req">*</span></label><select class="form-control" id="mascCliente"></select></div>
         <div class="form-group"><label class="form-label">Raza <span class="req">*</span></label><select class="form-control" id="mascRaza"></select></div>
         <div class="form-group"><label class="form-label">Sexo <span class="req">*</span></label><select class="form-control" id="mascSexo"><option value="Macho">🐾 Macho</option><option value="Hembra">🌸 Hembra</option></select></div>
-        <div class="form-group"><label class="form-label">Estado</label><select class="form-control" id="mascEstado"></select></div>
+        <div class="form-group" id="mascEstadoGrupo" style="display:none;"><label class="form-label">Estado</label><select class="form-control" id="mascEstado"></select></div>
         <div class="form-group"><label class="form-label">Fecha de nacimiento</label><input class="form-control" type="date" id="mascFecNac"></div>
         <div class="form-group"><label class="form-label">Peso (kg)</label><input class="form-control" type="number" step="0.1" min="0" id="mascPeso" placeholder="0.0"></div>
         <div class="form-group full"><label class="form-label">Observaciones</label><textarea class="form-control" id="mascObs" rows="3" placeholder="Condiciones especiales, alergias..."></textarea></div>
@@ -1462,6 +1462,7 @@ async function verCliente(id){
       <div class="form-group"><label class="form-label">Correo</label><div style="color:var(--text)">${c.correo||'—'}</div></div>
       <div class="form-group"><label class="form-label">Teléfono(s)</label><div style="color:var(--text)">${tels}</div></div>
       <div class="form-group"><label class="form-label">Estado</label>${badgeEstado(c.estado)}</div>
+      <div class="form-group"><label class="form-label">Fecha de Registro</label><div style="color:var(--text)">${c.fecha_registro||'—'}</div></div>
     </div>
     <div style="margin-bottom:16px;">
       <label class="form-label">Mascotas</label>
@@ -1612,13 +1613,14 @@ function abrirModalMascota(){
   document.getElementById('modalMascSub').textContent='Completa los datos';
   ['mascNombre','mascFecNac','mascPeso','mascObs'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('mascSexo').value='Macho';
+  document.getElementById('mascEstadoGrupo').style.display='none';
   abrirOverlay('overlayMascota');
 }
 async function editarMascota(id){
   const r=await fetch(`/api/mascotas/${id}`);const d=await r.json();if(!d.ok)return toast('Error','err');
   editandoMascotaId=id;const m=d.data;
   document.getElementById('modalMascTitle').textContent='Editar Mascota';
-  document.getElementById('modalMascSub').textContent=`Editando: ${m.nombre}`;
+  document.getElementById('modalMascSub').textContent=`Editando: ${m.nombre} · Última modificación: ${m.ultima_modificacion||'—'}`;
   document.getElementById('mascNombre').value=m.nombre;
   document.getElementById('mascSexo').value=m.sexo||'Macho';
   document.getElementById('mascFecNac').value=m.fechaNac||'';
@@ -1627,6 +1629,7 @@ async function editarMascota(id){
   document.getElementById('mascCliente').value=m.cliente_id;
   document.getElementById('mascRaza').value=m.raza_id;
   document.getElementById('mascEstado').value=m.estado_id;
+  document.getElementById('mascEstadoGrupo').style.display='block';
   abrirOverlay('overlayMascota');
 }
 async function guardarMascota(){

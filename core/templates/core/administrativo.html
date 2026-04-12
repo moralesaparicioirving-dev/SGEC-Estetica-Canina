@@ -271,9 +271,16 @@ tbody tr:last-child td{border-bottom:none;}
       <h1 class="page-title">Clientes</h1>
       <div class="data-table">
         <div class="table-toolbar">
-          <div class="table-search">🔍<input type="text" id="searchCliente" placeholder="Buscar por nombre o correo..." oninput="filtrarClientes()"></div>
-          <button class="btn-action btn-primary" onclick="abrirModalCliente('nuevo')">➕ Nuevo Cliente</button>
-        </div>
+  <div style="display:flex;align-items:center;gap:8px;flex:1;flex-wrap:wrap;">
+    <div class="table-search">🔍<input type="text" id="searchCliente" placeholder="Buscar por nombre o correo..." oninput="filtrarClientes()"></div>
+    <select class="form-control" id="filtroClienteEstado" onchange="filtrarClientes()" style="width:160px;padding:8px 12px;font-size:13px;">
+      <option value="">Todos los estados</option>
+      <option value="Activo">Activo</option>
+      <option value="Inactivo">Inactivo</option>
+    </select>
+  </div>
+  <button class="btn-action btn-primary" onclick="abrirModalCliente('nuevo')">➕ Nuevo Cliente</button>
+</div>
         <table id="tablaClientes">
           <thead><tr><th>ID</th><th>Nombre</th><th>Teléfonos</th><th>Correo</th><th>Mascotas</th><th>Estado</th><th>Acciones</th></tr></thead>
           <tbody id="tbodyClientes"><tr><td colspan="7" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
@@ -450,7 +457,7 @@ tbody tr:last-child td{border-bottom:none;}
         <div class="form-group"><label class="form-label">Dueño *</label><select class="form-control" id="masc-cliente"><option value="">-- Selecciona --</option></select><span class="err-msg" id="err-masc-cliente">Requerido</span></div>
         <div class="form-group"><label class="form-label">Raza *</label><select class="form-control" id="masc-raza"><option value="">-- Selecciona --</option></select><span class="err-msg" id="err-masc-raza">Requerido</span></div>
         <div class="form-group"><label class="form-label">Sexo *</label><select class="form-control" id="masc-sexo"><option value="Macho">🐾 Macho</option><option value="Hembra">🌸 Hembra</option></select></div>
-        <div class="form-group"><label class="form-label">Estado</label><select class="form-control" id="masc-estado"></select></div>
+        <div class="form-group" id="mascEstadoGrupo" style="display:none;"><label class="form-label">Estado</label><select class="form-control" id="masc-estado"></select></div>
         <div class="form-group"><label class="form-label">Fecha de Nacimiento</label><input class="form-control" id="masc-fecha" type="date"></div>
         <div class="form-group"><label class="form-label">Peso (kg)</label><input class="form-control" id="masc-peso" type="number" step="0.01" placeholder="Ej: 3.5"></div>
         <div class="form-group full"><label class="form-label">Observaciones</label><textarea class="form-control" id="masc-obs" rows="2" placeholder="Notas adicionales..."></textarea></div>
@@ -901,7 +908,11 @@ function renderClientes(data){
 }
 function filtrarClientes(){
   const q=document.getElementById('searchCliente').value.toLowerCase();
-  renderClientes(q?allClientes.filter(c=>(c.nombre+' '+c.primerApel+' '+c.segApel).toLowerCase().includes(q)||(c.correo||'').toLowerCase().includes(q)):allClientes);
+  const est=document.getElementById('filtroClienteEstado').value;
+  let rows=allClientes;
+  if(q)rows=rows.filter(c=>(c.nombre+' '+c.primerApel+' '+c.segApel).toLowerCase().includes(q)||(c.correo||'').toLowerCase().includes(q));
+  if(est)rows=rows.filter(c=>c.estado===est);
+  renderClientes(rows);
 }
 
 // Manejo de lista de teléfonos en modal cliente
@@ -962,6 +973,7 @@ async function verCliente(pk){
     <div class="detail-item"><div class="detail-key">Teléfono(s)</div><div class="detail-val">${tels}</div></div>
     <div class="detail-item"><div class="detail-key">Correo</div><div class="detail-val">${d.correo||'—'}</div></div>
     <div class="detail-item"><div class="detail-key">Estado</div><div class="detail-val"><span class="status-badge ${d.estado.toLowerCase()==='activo'?'status-activo':'status-inactivo'}">${d.estado}</span></div></div>
+    <div class="detail-item"><div class="detail-key">Fecha de Registro</div><div class="detail-val">${d.fecha_registro||'—'}</div></div>
     <div class="detail-item full"><div class="detail-key">Mascotas</div><div class="detail-val">${mascotas}</div></div>`;
   document.getElementById('modalClienteVer').classList.add('open');
 }
@@ -1052,6 +1064,7 @@ function abrirModalMascota(modo,data=null){
   document.getElementById('masc-fecha').value=data?data.fechaNac:'';
   document.getElementById('masc-peso').value=data?data.peso:'';
   document.getElementById('masc-obs').value=data?data.observaciones:'';
+  document.getElementById('mascEstadoGrupo').style.display=modo==='editar'?'block':'none';
   if(data){document.getElementById('masc-cliente').value=data.cliente_id;document.getElementById('masc-raza').value=data.raza_id;document.getElementById('masc-estado').value=data.estado_id;}
   limpiarErrores(['err-masc-nombre','err-masc-cliente','err-masc-raza']);
   document.getElementById('modalMascota').classList.add('open');
@@ -1072,7 +1085,10 @@ async function verMascota(pk){
     <div class="detail-item"><div class="detail-key">Fecha Nac.</div><div class="detail-val">${masc.fechaNac||'—'}</div></div>
     <div class="detail-item"><div class="detail-key">Dueño</div><div class="detail-val">${masc.cliente_nombre}</div></div>
     <div class="detail-item"><div class="detail-key">Estado</div><div class="detail-val"><span class="status-badge ${masc.estado.toLowerCase()==='activo'?'status-activo':'status-inactivo'}">${masc.estado}</span></div></div>
-    <div class="detail-item full"><div class="detail-key">Observaciones</div><div class="detail-val">${masc.observaciones||'—'}</div></div>`;
+    <div class="detail-item full"><div class="detail-key">Observaciones</div><div class="detail-val">${masc.observaciones||'—'}</div></div>
+    <div class="detail-item"><div class="detail-key">Última Modificación</div><div class="detail-val">${masc.ultima_modificacion||'—'}</div></div>
+  `;
+
 
   // Limpiar filtros del historial
   document.getElementById('hist-fecha-desde').value = '';
@@ -1140,7 +1156,15 @@ function limpiarHistorial(){
   document.getElementById('hist-servicio').value = '';
   renderHistorial(allHistorialMascota);
 }
-function editarMascota(pk){const masc=allMascotas.find(m=>m.clave===pk);if(masc)abrirModalMascota('editar',masc);}
+async function editarMascota(pk){
+  const r=await apiFetch('/api/mascotas/'+pk);
+  if(!r.ok)return;
+  const masc=r.data;
+  abrirModalMascota('editar',masc);
+  document.getElementById('modalMascotaTitulo').textContent='✏️ Editar Mascota';
+  const sub=document.querySelector('#modalMascota .modal-header p');
+  if(sub)sub.textContent='Última modificación: '+(masc.ultima_modificacion||'-');
+}
 function bajaMascota(pk,nombre){currentBajaId=pk;document.getElementById('baja-masc-nombre').textContent=nombre;document.getElementById('modalMascotaBaja').classList.add('open');}
 async function guardarMascota(){
   const nombre=document.getElementById('masc-nombre').value.trim();

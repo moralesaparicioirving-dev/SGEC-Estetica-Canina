@@ -68,6 +68,7 @@ class Cliente(models.Model):
     segapel = models.CharField(db_column='segApel', max_length=50, blank=True, null=True)
     correo = models.CharField(unique=True, max_length=100, blank=True, null=True)
     estado = models.ForeignKey('EstadoCliente', models.DO_NOTHING, db_column='estado')
+    fecha_registro = models.DateField(auto_now_add=True, null=True, blank=True)
 
     def __str__(self):
         return f"{self.nombre} {self.primerapel}"
@@ -153,6 +154,7 @@ class Mascota(models.Model):
     estado_mascota = models.ForeignKey('EstadoMascota', models.DO_NOTHING, db_column='estado_mascota', default=1)
     cliente = models.ForeignKey(Cliente, models.DO_NOTHING, db_column='cliente')
     raza = models.ForeignKey('Raza', models.DO_NOTHING, db_column='raza')
+    ultima_modificacion = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     def __str__(self):
         return self.nombre

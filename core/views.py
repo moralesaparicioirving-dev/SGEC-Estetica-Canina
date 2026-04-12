@@ -388,6 +388,7 @@ def api_clientes(request):
                 "telefonos": telefonos,
                 "estado": c.estado.nombre,
                 "estado_id": c.estado.clave,
+                "fecha_registro": str(c.fecha_registro) if c.fecha_registro else '—',
                 "mascotas": Mascota.objects.filter(cliente=c).count(),
             })
         return JsonResponse({"ok": True, "data": data})
@@ -460,6 +461,7 @@ def api_cliente_detalle(request, pk):
             "telefonos": telefonos,
             "estado": cliente.estado.nombre,
             "estado_id": cliente.estado.clave,
+            "fecha_registro": str(cliente.fecha_registro) if cliente.fecha_registro else '—',
             "mascotas": mascotas,
         }})
 
@@ -534,27 +536,33 @@ def api_mascotas(request):
             "raza_nombre": m.raza.nombre,
             "tamano_id": m.raza.tamano.clave,
             "tamano_nombre": m.raza.tamano.nombre,
+            "ultima_modificacion": str(m.ultima_modificacion.strftime('%Y-%m-%d %H:%M')) if m.ultima_modificacion else '—',
         } for m in qs]
         return JsonResponse({"ok": True, "data": data})
 
     elif request.method == "POST":
         try:
             body = json.loads(request.body)
+            nombre = body["nombre"].strip()
+            cliente = get_object_or_404(Cliente, clave=body["cliente_id"])
+
+            # RF-W04: Validar nombre duplicado para el mismo dueño
+            if Mascota.objects.filter(nombre__iexact=nombre, cliente=cliente).exists():
+                return JsonResponse({"ok": False, "error": f"Este cliente ya tiene una mascota llamada '{nombre}'."})
+
             mascota = Mascota.objects.create(
-                nombre=body["nombre"],
+                nombre=nombre,
                 sexo=body.get("sexo", "Macho"),
                 fechanac=body.get("fechaNac") or None,
                 peso=body.get("peso") or None,
                 observaciones=body.get("observaciones", ""),
-                cliente=get_object_or_404(Cliente, clave=body["cliente_id"]),
+                cliente=cliente,
                 raza=get_object_or_404(Raza, clave=body["raza_id"]),
-                estado_mascota=EstadoMascota.objects.get(clave=body.get("estado_id", 1)),
+                estado_mascota=EstadoMascota.objects.get(nombre__iexact='Activo'),
             )
             return JsonResponse({"ok": True, "clave": mascota.clave})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
-
-    return JsonResponse({"ok": False})
 
 
 @csrf_exempt
@@ -571,6 +579,7 @@ def api_mascota_detalle(request, pk):
             "observaciones":  mascota.observaciones or "",
             "estado":         mascota.estado_mascota.nombre,
             "estado_id":      mascota.estado_mascota.clave,
+            "ultima_modificacion": str(mascota.ultima_modificacion.strftime('%Y-%m-%d %H:%M')) if mascota.ultima_modificacion else '—',
             "cliente_id":     mascota.cliente.clave,
             "cliente_nombre": f"{mascota.cliente.nombre} {mascota.cliente.primerapel}",
             "raza_id":        mascota.raza.clave,
