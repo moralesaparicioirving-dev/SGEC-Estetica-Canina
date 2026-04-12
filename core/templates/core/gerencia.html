@@ -791,7 +791,7 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
         <div class="form-group"><label class="form-label">Primer Apellido <span class="req">*</span></label><input class="form-control" id="cliApel1" placeholder="Primer apellido"></div>
         <div class="form-group"><label class="form-label">Segundo Apellido</label><input class="form-control" id="cliApel2" placeholder="Opcional"></div>
         <div class="form-group"><label class="form-label">Correo electrónico</label><input class="form-control" id="cliCorreo" type="email" placeholder="correo@ejemplo.com"><span class="form-hint">Se usará para enviar confirmaciones de citas</span></div>
-        <div class="form-group"><label class="form-label">Teléfono</label><input class="form-control" id="cliTel" placeholder="10 dígitos" maxlength="15"></div>
+        <div class="form-group"><label class="form-label">Teléfono</label><input class="form-control" id="cliTel" placeholder="10 dígitos" maxlength="10" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
         <div class="form-group" id="cliEstadoGrupo" style="display:none !important;"><label class="form-label">Estado <span class="req">*</span></label><select class="form-control" id="cliEstado"></select></div>
       </div>
     </div>
@@ -919,18 +919,15 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
       <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;">
         <div>
           <label style="font-size:11px;font-weight:600;color:var(--text2);display:block;margin-bottom:3px;">Desde</label>
-          <input type="date" id="ger-hist-desde" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;" oninput="filtrarHistorialGer()">
-        <input type="date" id="ger-hist-desde" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" oninput="filtrarHistorialGer()">
+          <input type="date" id="ger-hist-desde" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" oninput="filtrarHistorialGer()">
         </div>
         <div>
           <label style="font-size:11px;font-weight:600;color:var(--text2);display:block;margin-bottom:3px;">Hasta</label>
-          <input type="date" id="ger-hist-hasta" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;" oninput="filtrarHistorialGer()">
           <input type="date" id="ger-hist-hasta" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" oninput="filtrarHistorialGer()">
         </div>
         <div>
           <label style="font-size:11px;font-weight:600;color:var(--text2);display:block;margin-bottom:3px;">Servicio</label>
-          <select id="ger-hist-servicio" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;" onchange="filtrarHistorialGer()">
-            <select id="ger-hist-servicio" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" onchange="filtrarHistorialGer()">
+          <select id="ger-hist-servicio" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font-size:13px;background:var(--surface2);color:var(--text);" onchange="filtrarHistorialGer()">
             <option value="">— Todos —</option>
           </select>
         </div>
@@ -1177,7 +1174,7 @@ function renderServiciosNC(){
         <label class="form-label" style="font-size:10px">Servicio</label>
         <select class="form-control" onchange="onNcSrvChange(${row.id},this.value)" style="font-size:13px">
           <option value="">— Selecciona —</option>
-          ${catServicios.map(s=>`<option value="${s.clave}" ${s.clave==row.servicio_id?'selected':''}>${s.nombre} — ${fmtMoney(s.precio)}</option>`).join('')}
+          ${catServicios.filter(s=>s.activo!==false).map(s=>`<option value="${s.clave}" ${s.clave==row.servicio_id?'selected':''}>${s.nombre} — ${fmtMoney(s.precio)}</option>`).join('')}
         </select>
       </div>
       <div class="form-group" style="margin:0">
@@ -1520,6 +1517,10 @@ async function guardarCliente(){
   const nombre=document.getElementById('cliNombre').value.trim();
   const apel1=document.getElementById('cliApel1').value.trim();
   if(!nombre||!apel1)return toast('Nombre y apellido son obligatorios','err');
+const telVal = document.getElementById('cliTel').value.trim();
+if(!telVal) return toast('El teléfono es obligatorio','err');
+const correoVal = document.getElementById('cliCorreo').value.trim();
+if(correoVal && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correoVal)) return toast('El formato del correo no es válido','err');
   const body={nombre,primerApel:apel1,segApel:document.getElementById('cliApel2').value.trim(),correo:document.getElementById('cliCorreo').value.trim()||null,telefono:document.getElementById('cliTel').value.trim(),estado_id:parseInt(document.getElementById('cliEstado').value)};
   try{
     const url=editandoClienteId?`/api/clientes/${editandoClienteId}/`:'/api/clientes/';

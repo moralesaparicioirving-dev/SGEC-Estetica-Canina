@@ -410,6 +410,19 @@ def api_clientes(request):
                 if tel_val and TelefonoCliente.objects.filter(telefono=tel_val).exists():
                     return JsonResponse({"ok": False, "error": f"El teléfono {tel_val} ya está registrado con otro cliente."})
 
+            # Validar teléfono obligatorio
+            telefonos_validos = [t for t in telefonos if (t.strip() if isinstance(t, str) else t.get("telefono", "").strip())]
+            if not telefonos_validos:
+                return JsonResponse({"ok": False, "error": "El teléfono es obligatorio."})
+
+            # Validar formato de correo
+            import re
+            correo = body.get("correo", "").strip()
+            if correo:
+                patron = r'^[^@\s]+@[^@\s]+\.[^@\s]+$'
+                if not re.match(patron, correo):
+                    return JsonResponse({"ok": False, "error": "El formato del correo no es válido."})
+
             cliente = Cliente.objects.create(
                 nombre=body["nombre"],
                 primerapel=body["primerApel"],
@@ -1015,7 +1028,9 @@ def api_pago_monto_cita(request, cita_id):
 def api_servicios(request):
     data = [{
         "clave": s.clave, "nombre": s.nombre,
-        "precio": str(s.precio), "descripcion": s.descripcion or ''
+        "precio": str(s.precio), "descripcion": s.descripcion or '',
+        "categoria": s.categoria or '',
+        "activo": s.activo,
     } for s in Servicio.objects.all()]
     return JsonResponse({"ok": True, "data": data})
 

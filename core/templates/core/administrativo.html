@@ -281,23 +281,23 @@ tbody tr:last-child td{border-bottom:none;}
       </div>
     </div>
 
-    <!-- MASCOTAS -->
-    <div class="page-content" id="mascotas">
-      <h1 class="page-title">Mascotas</h1>
-      <div class="data-table">
-        <div class="table-toolbar">
-          <div class="table-search">🔍<input type="text" id="searchMascota" placeholder="Buscar por nombre o dueño..." oninput="filtrarMascotas()"></div>
-          <button class="btn-action btn-primary" onclick="abrirModalMascota('nuevo')">➕ Nueva Mascota</button>
-        </div>
-        <table id="tablaMascotas">
-          <thead><tr><th>ID</th><th>Nombre</th><th>Sexo</th><th>Raza</th><th>Peso</th><th>Dueño</th><th>Estado</th><th>Acciones</th></tr></thead>
-          <tbody id="tbodyMascotas"><tr><td colspan="8" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
-        </table>
-      </div>
+   <!-- MASCOTAS -->
+<div class="page-content" id="mascotas">
+  <h1 class="page-title">Mascotas</h1>
+  <div class="data-table">
+    <div class="table-toolbar">
+      <div class="table-search">🔍<input type="text" id="searchMascota" placeholder="Buscar por nombre o dueño..." oninput="filtrarMascotas()"></div>
+      <button class="btn-action btn-primary" onclick="abrirModalMascota('nuevo')">➕ Nueva Mascota</button>
     </div>
+    <table id="tablaMascotas">
+      <thead><tr><th>ID</th><th>Nombre</th><th>Sexo</th><th>Raza</th><th>Peso</th><th>Dueño</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody id="tbodyMascotas"><tr><td colspan="8" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
+    </table>
+  </div>
+</div>
 
     <!-- CITAS -->
-    <div class="page-content" id="citas">
+<div class="page-content" id="citas">
   <h1 class="page-title">Citas</h1>
   <div class="data-table">
     <div class="table-toolbar">
@@ -315,15 +315,27 @@ tbody tr:last-child td{border-bottom:none;}
       </div>
       <div>
         <label style="font-size:12px;font-weight:600;color:#858796;display:block;margin-bottom:4px;">Servicio</label>
-        <select id="filtro-servicio" class="form-control" style="width:200px;" onchange="filtrarCitas()">
+        <select id="filtro-servicio" class="form-control" style="width:170px;" onchange="filtrarCitas()">
           <option value="">— Todos los servicios —</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:600;color:#858796;display:block;margin-bottom:4px;">Estado</label>
+        <select id="filtro-estado-cita" class="form-control" style="width:170px;" onchange="filtrarCitas()">
+          <option value="">— Todos los estados —</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:600;color:#858796;display:block;margin-bottom:4px;">Estilista</label>
+        <select id="filtro-estilista-cita" class="form-control" style="width:170px;" onchange="filtrarCitas()">
+          <option value="">— Todos —</option>
         </select>
       </div>
       <button class="btn-action" style="background:#858796;color:white;" onclick="limpiarFiltrosCitas()">✖ Limpiar</button>
     </div>
     <table id="tablaCitas">
-      <thead><tr><th>ID</th><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Cliente</th><th>Servicios</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
-      <tbody id="tbodyCitas"><tr><td colspan="9" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
+      <thead><tr><th>ID</th><th>Fecha</th><th>Hora</th><th>Mascota</th><th>Cliente</th><th>Estilista</th><th>Servicios</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead>
+      <tbody id="tbodyCitas"><tr><td colspan="10" style="text-align:center;color:#858796;padding:30px">Cargando...</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -392,7 +404,7 @@ tbody tr:last-child td{border-bottom:none;}
       <div style="margin-top:14px;">
         <label class="form-label">Teléfonos</label>
         <div class="tel-lista" id="tel-lista"></div>
-        <button class="btn-tel-add" onclick="agregarTelefono()">➕ Agregar teléfono</button>
+        <button class="btn-tel-add" onclick="agregarTelefono()" id="btn-agregar-tel">➕ Agregar teléfono</button>
       </div>
     </div>
     <div class="modal-footer">
@@ -828,16 +840,39 @@ async function cargarServicios(){
   const r=await apiFetch('/api/servicios');
   const cont=document.getElementById('servicios-container');
   if(!r.ok||!r.data.length){cont.innerHTML='<div class="servicio-empty">No hay servicios registrados</div>';return;}
-  cont.innerHTML='<div class="servicios-grid">'+r.data.map(s=>`
-    <div class="servicio-card">
-      <div class="servicio-nombre">${s.nombre}</div>
-      <div class="servicio-precio">$${parseFloat(s.precio).toFixed(2)} <small style="font-size:11px;color:#858796;font-weight:400;">/ Chico</small></div>
-      <div class="servicio-desc">${s.descripcion||'Sin descripción.'}</div>
-      <div style="margin-top:10px;font-size:11px;color:#858796;">
-        Mediano: <strong>$${(parseFloat(s.precio)*2).toFixed(2)}</strong> &nbsp;|&nbsp;
-        Grande: <strong>$${(parseFloat(s.precio)*3).toFixed(2)}</strong>
+
+  // Agrupar por categoría
+  const grupos={};
+  r.data.forEach(s=>{
+    const cat=s.categoria||'Sin categoría';
+    if(!grupos[cat]) grupos[cat]=[];
+    grupos[cat].push(s);
+  });
+
+  let html='';
+  Object.keys(grupos).sort().forEach(cat=>{
+    html+=`<div style="margin-bottom:24px;">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#4e73df;border-bottom:2px solid #e3e6f0;padding-bottom:6px;margin-bottom:14px;">🏷️ ${cat}</div>
+      <div class="servicios-grid">
+        ${grupos[cat].map(s=>`
+          <div class="servicio-card" style="opacity:${s.activo===false?'0.5':'1'};">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+              <div class="servicio-nombre">${s.nombre}</div>
+              <span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;background:${s.activo===false?'#f8d7da':'#d4edda'};color:${s.activo===false?'#721c24':'#155724'};">
+                ${s.activo===false?'Inactivo':'Activo'}
+              </span>
+            </div>
+            <div class="servicio-precio">$${parseFloat(s.precio).toFixed(2)} <small style="font-size:11px;color:#858796;font-weight:400;">/ Chico</small></div>
+            <div class="servicio-desc">${s.descripcion||'Sin descripción.'}</div>
+            <div style="margin-top:10px;font-size:11px;color:#858796;">
+              Mediano: <strong>$${(parseFloat(s.precio)*2).toFixed(2)}</strong> &nbsp;|&nbsp;
+              Grande: <strong>$${(parseFloat(s.precio)*3).toFixed(2)}</strong>
+            </div>
+          </div>`).join('')}
       </div>
-    </div>`).join('')+'</div>';
+    </div>`;
+  });
+  cont.innerHTML=html;
 }
 
 // ─── CLIENTES ────────────────────────────────────────────────────────────────
@@ -877,13 +912,17 @@ function renderTelefonos(lista){
   lista.forEach((t,i)=>{
     const div=document.createElement('div');
     div.className='tel-item';
-    div.innerHTML=`<input class="tel-input" value="${t.telefono||''}" placeholder="Ej: 6641234567" data-idx="${i}">
+    div.innerHTML=`<input class="tel-input" value="${t.telefono||''}" placeholder="Ej: 6641234567" data-idx="${i}" maxlength="10" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
       ${lista.length>1?`<button class="btn-tel-rem" onclick="quitarTelefono(${i})">✕</button>`:''}`;
     cont.appendChild(div);
   });
 }
 function agregarTelefono(){
   const lista=getTelefonosModal();
+  if(lista.length >= 1){
+    showToast('Solo se permite un teléfono por cliente','error');
+    return;
+  }
   lista.push({telefono:''});
   renderTelefonos(lista);
 }
@@ -1129,23 +1168,36 @@ async function cargarCitas(){
   const r = await apiFetch('/api/citas');
   allCitas = r.ok ? r.data : [];
 
-  // Poblar selector de servicios con los que existen en las citas cargadas
+  // Poblar selector de servicios
   const sel = document.getElementById('filtro-servicio');
   const serviciosVistos = new Map();
   allCitas.forEach(c => (c.servicios || []).forEach(s => {
-    if(!serviciosVistos.has(s.servicio_id))
-      serviciosVistos.set(s.servicio_id, s.servicio_nombre);
+    if(!serviciosVistos.has(s.servicio_id)) serviciosVistos.set(s.servicio_id, s.servicio_nombre);
   }));
   sel.innerHTML = '<option value="">— Todos los servicios —</option>';
   serviciosVistos.forEach((nombre, id) => {
     sel.innerHTML += `<option value="${id}">${nombre}</option>`;
   });
 
+  // Poblar selector de estados
+  const selEst = document.getElementById('filtro-estado-cita');
+  const estadosVistos = new Set();
+  allCitas.forEach(c => estadosVistos.add(c.estado));
+  selEst.innerHTML = '<option value="">— Todos los estados —</option>';
+  estadosVistos.forEach(e => { selEst.innerHTML += `<option value="${e}">${e}</option>`; });
+
+  // Poblar selector de estilistas
+  const selEmp = document.getElementById('filtro-estilista-cita');
+  const estilistas = new Map();
+  allCitas.forEach(c => { if(c.empleado_nombre) estilistas.set(c.empleado_nombre, c.empleado_nombre); });
+  selEmp.innerHTML = '<option value="">— Todos —</option>';
+  estilistas.forEach(e => { selEmp.innerHTML += `<option value="${e}">${e}</option>`; });
+
   renderCitas(allCitas);
 }
 function renderCitas(data){
   const tbody=document.getElementById('tbodyCitas');
-  if(!data.length){tbody.innerHTML='<tr><td colspan="9" style="text-align:center;color:#858796;padding:30px">Sin resultados</td></tr>';return;}
+  if(!data.length){tbody.innerHTML='<tr><td colspan="10" style="text-align:center;color:#858796;padding:30px">Sin resultados</td></tr>';return;}
   const ec={'pendiente':'status-pendiente','completada':'status-completada','cancelada':'status-cancelada','en proceso':'status-activo','confirmada':'status-activo'};
   tbody.innerHTML=data.map(c=>{
     const srvs=c.servicios&&c.servicios.length?c.servicios.map(s=>s.servicio_nombre).join(', '):'—';
@@ -1155,7 +1207,8 @@ function renderCitas(data){
       <td>${c.hora} <span style="font-size:11px;font-weight:700;color:#4e73df;">${c.indicador_tiempo||''}</span></td>
       <td><strong>${c.mascota_nombre}</strong> <small style="color:#858796">(${c.tamano_nombre||''})</small></td>
       <td>${c.cliente_nombre}</td>
-      <td style="max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${srvs}">${srvs}</td>
+<td style="font-size:12px;color:#5a5c69;">${c.empleado_nombre||'—'}</td>
+<td style="max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${srvs}">${srvs}</td>
       <td><strong>$${parseFloat(c.total||0).toFixed(2)}</strong></td>
       <td><span class="status-badge ${ec[c.estado.toLowerCase()]||'status-pendiente'}">${c.estado}</span></td>
       <td><div class="row-actions">
@@ -1171,9 +1224,10 @@ function filtrarCitas(){
   const desde = document.getElementById('filtro-fecha-desde').value;
   const hasta = document.getElementById('filtro-fecha-hasta').value;
   const servicio = document.getElementById('filtro-servicio').value;
+  const estado = document.getElementById('filtro-estado-cita').value;
+  const estilista = document.getElementById('filtro-estilista-cita').value;
 
   let resultado = allCitas;
-
   if(q) resultado = resultado.filter(c =>
     c.mascota_nombre.toLowerCase().includes(q) ||
     c.cliente_nombre.toLowerCase().includes(q)
@@ -1183,8 +1237,20 @@ function filtrarCitas(){
   if(servicio) resultado = resultado.filter(c =>
     c.servicios && c.servicios.some(s => String(s.servicio_id) === servicio)
   );
+  if(estado) resultado = resultado.filter(c => c.estado === estado);
+  if(estilista) resultado = resultado.filter(c => c.empleado_nombre === estilista);
 
   renderCitas(resultado);
+}
+
+function limpiarFiltrosCitas(){
+  document.getElementById('searchCita').value = '';
+  document.getElementById('filtro-fecha-desde').value = '';
+  document.getElementById('filtro-fecha-hasta').value = '';
+  document.getElementById('filtro-servicio').value = '';
+  document.getElementById('filtro-estado-cita').value = '';
+  document.getElementById('filtro-estilista-cita').value = '';
+  renderCitas(allCitas);
 }
 
 function limpiarFiltrosCitas(){
@@ -1208,7 +1274,7 @@ function onMascotaCambio(){
 function agregarServicioCita(){
   const lista=document.getElementById('servicios-cita-lista');
   const idx=lista.children.length;
-  const optsServ=allServicios.map(s=>`<option value="${s.clave}">${s.nombre} ($${parseFloat(s.precio).toFixed(2)} base)</option>`).join('');
+  const optsServ=allServicios.filter(s=>s.activo!==false).map(s=>`<option value="${s.clave}">${s.nombre} ($${parseFloat(s.precio).toFixed(2)} base)</option>`).join('');
   const optsEst=(catalogos.estilistas||[]).map(e=>`<option value="${e.clave}">${e.nombre}</option>`).join('');
   const div=document.createElement('div');
   div.className='servicio-row';
