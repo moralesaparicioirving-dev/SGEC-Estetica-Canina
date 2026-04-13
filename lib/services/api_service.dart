@@ -280,9 +280,14 @@ class ApiService {
   /// (obtenida de api/pagos/monto-cita/<cita_id>/).
   Future<List<Map<String, dynamic>>> obtenerHistorialPagos() async {
     try {
+      // 1. Obtenemos el ID y Nombre del cliente que inició sesión
       final clienteId = await _getClienteId();
-      final url =
-          Uri.parse('$baseUrl/pagos/?cliente=$clienteId');
+      final miClienteIdStr = clienteId?.toString() ?? '';
+      
+      final prefs = await SharedPreferences.getInstance();
+      final miNombre = prefs.getString('cliente_nombre')?.toString().trim().toLowerCase() ?? '';
+
+      final url = Uri.parse('$baseUrl/pagos/?cliente=$miClienteIdStr');
       final respuesta = await http.get(
         url,
         headers: {'Accept': 'application/json'},
@@ -294,22 +299,45 @@ class ApiService {
             ? datos['data']
             : (datos is List ? datos : []);
 
-        // Enriquecer cada pago con el detalle de servicios
         final pagosEnriquecidos = <Map<String, dynamic>>[];
+        
         for (final p in lista) {
           final pago = Map<String, dynamic>.from(p);
+
+          // 🟢 FILTRO LOCAL DE PRIVACIDAD (MAGIA AQUÍ) 🟢
+          // Buscamos a quién le pertenece este pago en el JSON que mandó el servidor
+          final pagoClienteId = (pago['cliente_id'] ?? pago['id_cliente'] ?? pago['cliente'])?.toString();
+          final pagoClienteNombre = (pago['cliente_nombre'] ?? '')?.toString().trim().toLowerCase();
+
+          bool esMio = false;
+
+          // Verificamos por ID (la forma más segura)
+          if (pagoClienteId != null && pagoClienteId.isNotEmpty) {
+            if (pagoClienteId == miClienteIdStr) esMio = true;
+          } 
+          // Si el servidor no manda el ID, verificamos por el Nombre exacto
+          else if (pagoClienteNombre != null && pagoClienteNombre.isNotEmpty && miNombre.isNotEmpty) {
+            if (pagoClienteNombre == miNombre) esMio = true;
+          }
+          // Si el servidor no manda ni ID ni Nombre, lo ocultamos por seguridad
+          else {
+            esMio = false; 
+          }
+
+          // Si el pago NO es de este cliente, lo saltamos y no lo mostramos
+          if (!esMio) continue;
+          // 🟢 FIN DEL FILTRO 🟢
+
+          // 👇 De aquí en adelante es tu código original que descarga los servicios del pago
           final citaId = pago['cita_id'];
           if (citaId != null) {
             try {
-              final detUrl =
-                  Uri.parse('$baseUrl/pagos/monto-cita/$citaId/');
-              final detResp = await http.get(detUrl,
-                  headers: {'Accept': 'application/json'});
+              final detUrl = Uri.parse('$baseUrl/pagos/monto-cita/$citaId/');
+              final detResp = await http.get(detUrl, headers: {'Accept': 'application/json'});
               if (detResp.statusCode == 200) {
                 final det = jsonDecode(detResp.body);
                 if (det['ok'] == true) {
-                  pago['servicios_detalle'] =
-                      det['servicios'] ?? [];
+                  pago['servicios_detalle'] = det['servicios'] ?? [];
                 }
               }
             } catch (_) {}
