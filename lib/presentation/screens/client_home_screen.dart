@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:estetica_canina_m/presentation/screens/agendar_cita_screen.dart';
 import 'package:estetica_canina_m/presentation/screens/login_screen.dart';
@@ -196,8 +198,21 @@ class _MisMascotasViewState extends State<_MisMascotasView> {
 
   Future<void> _cargar() async {
     setState(() => _loading = true);
-    final data = await _api.obtenerMisMascotas();
-    if (mounted) setState(() { _mascotas = data; _loading = false; });
+    // Aquí descargas tus mascotas de la base de datos
+    final data = await _api.obtenerMisMascotas(); 
+    
+    if (mounted) {
+      setState(() {
+        _mascotas = data;
+        _loading = false;
+      });
+
+      // 🌟 1. Extraemos solo los IDs de las mascotas que acabamos de descargar
+      final ids = _mascotas.map<int>((m) => int.parse(m['id'].toString())).toList();
+      
+      // 🌟 2. Mandamos a llamar la función para que cargue las fotos de esos IDs
+      _cargarFotosGuardadas(ids);
+    }
   }
 
   String _edad(String? f) {
@@ -219,15 +234,48 @@ class _MisMascotasViewState extends State<_MisMascotasView> {
   Future<void> _elegirFoto(int mascotaId) async {
     final picked = await ImagePicker()
         .pickImage(source: ImageSource.gallery, imageQuality: 80);
+    
     if (picked == null) return;
-    setState(() => _fotosLocales[mascotaId] = picked.path);
-    final url = await _api.subirFotoMascota(mascotaId, File(picked.path));
-    if (url == null && mounted) {
+
+    // 1. Obtenemos la carpeta permanente del teléfono
+    final directorio = await getApplicationDocumentsDirectory();
+    
+    // 2. Armamos un nombre de archivo único para esta mascota
+    final extension = p.extension(picked.path); // Ejemplo: .jpg o .png
+    final nombreArchivo = 'foto_mascota_$mascotaId$extension';
+    final rutaFinal = p.join(directorio.path, nombreArchivo);
+
+    // 3. Copiamos la foto temporal a la carpeta permanente
+    final imagenPermanente = await File(picked.path).copy(rutaFinal);
+
+    // 4. Guardamos la ruta en SharedPreferences para que no se olvide
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('path_mascota_$mascotaId', imagenPermanente.path);
+
+    // 5. Actualizamos tu mapa y la pantalla
+    setState(() => _fotosLocales[mascotaId] = imagenPermanente.path);
+
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Foto guardada localmente.'),
-        backgroundColor: Colors.orange,
+        content: Text('Foto guardada en tu dispositivo.'),
+        backgroundColor: Colors.green, // Cambié a verde porque ahora es un éxito total
         behavior: SnackBarBehavior.floating,
       ));
+    }
+  }
+
+  Future<void> _cargarFotosGuardadas(List<int> idsMascotas) async {
+    final prefs = await SharedPreferences.getInstance();
+    
+    for (var id in idsMascotas) {
+      final ruta = prefs.getString('path_mascota_$id');
+      
+      // Si la ruta existe y el archivo sigue ahí, lo agregamos al mapa
+      if (ruta != null && File(ruta).existsSync()) {
+        setState(() {
+          _fotosLocales[id] = ruta;
+        });
+      }
     }
   }
 

@@ -318,7 +318,7 @@ class _AgendaViewState extends State<_AgendaView> {
     return Column(children: [
       _Encabezado(
         titulo: 'Mi Agenda',
-        sub: '${_citas.length} cita${_citas.length != 1 ? 's' : ''} hoy',
+        sub: '${_citas.length} cita${_citas.length != 1 ? 's' : ''} agendadas',
         trailing: IconButton(icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             onPressed: _cargar),
       ),
