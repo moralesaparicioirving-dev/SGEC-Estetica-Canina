@@ -1,10 +1,9 @@
--- Active: 1772565691688@@127.0.0.1@3306@estetica canina
 -- phpMyAdmin SQL Dump
 -- version 5.2.1
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1
--- Tiempo de generación: 11-04-2026 a las 21:35:45
+-- Tiempo de generación: 13-04-2026 a las 02:20:16
 -- Versión del servidor: 10.4.32-MariaDB
 -- Versión de PHP: 8.2.12
 
@@ -290,20 +289,23 @@ CREATE TABLE `cliente` (
   `primerApel` varchar(50) NOT NULL,
   `segApel` varchar(50) DEFAULT NULL,
   `correo` varchar(100) DEFAULT NULL,
-  `estado` int(11) NOT NULL DEFAULT 1
+  `estado` int(11) NOT NULL DEFAULT 1,
+  `fecha_registro` date DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `cliente`
 --
 
-INSERT INTO `cliente` (`clave`, `nombre`, `primerApel`, `segApel`, `correo`, `estado`) VALUES
-(5, 'Ana', 'Antonio', 'Cova', 'anaantoniocova@gmail.com', 2),
-(6, 'Jose', 'Antonio', 'Rodriguez', 'jose@gmail.com', 1),
-(7, 'Hilda', 'De leon', 'Martinez', 'hilda@gmail.com', 2),
-(8, 'Fernando', 'Estrada', '', 'fer@gmail.com', 1),
-(9, 'Jose Maria', 'Lopez', 'Portillo', 'josemariaantoniocova@gmail.com', 1),
-(10, 'Hemilton', 'Santiago', '', 'hemiltonorduno277@gmail.com', 1);
+INSERT INTO `cliente` (`clave`, `nombre`, `primerApel`, `segApel`, `correo`, `estado`, `fecha_registro`) VALUES
+(5, 'Ana', 'Antonio', 'Cova', 'anaantoniocova@gmail.com', 2, '2026-04-12'),
+(6, 'Jose', 'Antonio', 'Rodriguez', 'jose@gmail.com', 1, '2026-04-12'),
+(7, 'Hilda', 'De leon', 'Martinez', 'hilda@gmail.com', 2, '2026-04-12'),
+(8, 'Fernando', 'Estrada', '', 'fer@gmail.com', 1, '2026-04-12'),
+(9, 'Jose Maria', 'Lopez', 'Portillo', 'josemariaantoniocova@gmail.com', 1, '2026-04-12'),
+(10, 'Hemilton', 'Santiago', '', 'hemiltonorduno277@gmail.com', 1, '2026-04-12'),
+(11, 'Fermin', 'Lopez', '', 'hemiltonorduno222@gmail.com', 1, '2026-04-12'),
+(12, 'Lionel', 'Messi', '', 'leomessi@gmail.com', 1, '2026-04-12');
 
 -- --------------------------------------------------------
 
@@ -450,7 +452,10 @@ INSERT INTO `django_migrations` (`id`, `app`, `name`, `applied`) VALUES
 (24, 'core', '0006_cita_indicador_tiempo', '2026-04-10 21:31:31.130802'),
 (25, 'core', '0007_telefonocliente_unique', '2026-04-10 22:26:07.276667'),
 (26, 'core', '0008_pago_registrado_por', '2026-04-11 07:55:16.852205'),
-(27, 'core', '0009_servicio_categoria_activo', '2026-04-11 07:55:16.876557');
+(27, 'core', '0009_servicio_categoria_activo', '2026-04-11 07:55:16.876557'),
+(28, 'core', '0010_alter_empleado_options', '2026-04-12 02:34:15.120718'),
+(29, 'core', '0011_cliente_fecha_registro', '2026-04-12 11:53:39.781124'),
+(30, 'core', '0012_mascota_ultima_modificacion', '2026-04-12 12:50:30.743191');
 
 -- --------------------------------------------------------
 
@@ -472,6 +477,7 @@ INSERT INTO `django_session` (`session_key`, `session_data`, `expire_date`) VALU
 ('35n45mtoe5edqkjnou7gqxqtxfvkmeh3', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1wBR3R:TH-P2qj3BGOFGP42t2tQB3ql7L0x9AuG9HMNkaYPlmM', '2026-04-24 22:38:49.876969'),
 ('65gl40gcbkmn2u2aaxqe6me2vhc3zvgm', '.eJxVjEEOwiAQRe_C2hBgKLQu3XsGMjOAVA0kpV0Z765NutDtf-_9lwi4rSVsPS1hjuIsQJx-N0J-pLqDeMd6a5JbXZeZ5K7Ig3Z5bTE9L4f7d1Cwl289odfZaIfgLA9GTZQSEqNRlgyjo5FIocnAI4B21vtIQGqIJvuoPYv3B-6YOD4:1vtCB8:7c9vVsRhSw2Bt56ez6GkKU7toOb9yCDxgHunuWNVgq0', '2026-03-05 22:07:22.792521'),
 ('7fuho2x14rl4mrph3f9abaolv504bow5', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1wBQ7W:vhQmRpZpan8FzGw3xu1S6nzXbebGIZKTt7XJ31vWaD4', '2026-04-24 21:38:58.606135'),
+('86bmyptborfbcl3egpq6iqfoflzsh39f', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1wBrDJ:i1iU92cldfxRPkAnG2MqHXeYbGOiuogasILp5V73uBo', '2026-04-26 02:34:45.638544'),
 ('hpen11a6s9g2ggumdsyi3xt2gsi4h3so', '.eJxNyrEKgCAURuFXiTs3BG1uTb5EEDf9CUGvcdMpevdq0vFwvpuQzgj2eQuezDy2lpx2BRlahAfL6tY6TfBMnWEFf8JCIQX9OSuuktsbLATKsTea4weOH7jA9LyMhjEu:1w354v:46KKOt-b-DyRu0jg0S66-p9uKWAqqvaVLciqyMqbtHQ', '2026-04-01 21:33:49.283105'),
 ('l2kje07ui568bczpm8xv4pz3wxr55j7a', '.eJyrVkrNLchJTUzJj89MUbIy1EHw8_Jzk4pSlayUfBOLMhMVfPILUquUkOQTi1ITgbJBqcmpBcmZ-XmZxSWJyPIFpanFJfn4VBTl5wClE1NyM_OUagFFdzEj:1w9bNL:xRllQ7KRN9fRJ0TPbprLHOrfqQap-sVFxrJ0qD9HjgI', '2026-04-19 21:15:47.159197'),
 ('p7e9ih9yogr6yx8s7zuxqnshl5xc9wlh', '.eJyrVkrNLchJTUzJj89MUbIy1UHw8_Jzk4pSlayUPDJzUhIVXFIVfFLz85SQVCQWpSYC5V2LSzJzMotLEhU03Ivy83NTizSRVRWUphaX5KOo88ssS81RMERWVZSfA1SSClOiVAsAKeU1wg:1w5Btf:lNVTTGwpUFn-5g5uldv92D-qo1HaCbEDqb5IoeuSHUU', '2026-04-07 17:14:55.985005'),
@@ -502,7 +508,8 @@ CREATE TABLE `empleado` (
 INSERT INTO `empleado` (`clave`, `nombre`, `primerApel`, `segApel`, `fechaContra`, `usuario`, `claveAcceso`, `puesto`) VALUES
 (1, 'Maria ', 'Lopez ', 'De La Torre ', '2022-02-09', 'MariaT', 'MT090222', 4),
 (3, 'Ana', 'García', 'López', '2024-01-15', 'gerente', 'Gerente2024', 7),
-(5, 'Hilda', 'De Leon', 'Martinez', '2022-02-09', 'hilda', 'hilda123', 1);
+(5, 'Hilda', 'De Leon', 'Martinez', '2022-02-09', 'hilda', 'hilda123', 1),
+(6, 'Raul', 'Santiago', '', '2026-04-01', 'raulin', 'raulin123', 3);
 
 -- --------------------------------------------------------
 
@@ -584,20 +591,21 @@ CREATE TABLE `mascota` (
   `observaciones` text DEFAULT NULL,
   `estado_mascota` int(11) NOT NULL DEFAULT 1,
   `cliente` int(11) NOT NULL,
-  `raza` int(11) NOT NULL
+  `raza` int(11) NOT NULL,
+  `ultima_modificacion` datetime(6) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Volcado de datos para la tabla `mascota`
 --
 
-INSERT INTO `mascota` (`clave`, `nombre`, `sexo`, `fechaNac`, `peso`, `observaciones`, `estado_mascota`, `cliente`, `raza`) VALUES
-(1, 'Toby', '', '2018-12-12', 3.50, 'Muerde y ladra sin control (tener cuidado)', 1, 8, 1),
-(2, 'Sofia', '', '2024-01-12', 0.08, 'El animla es bastante timido favor de tratarlo bonito', 1, 6, 13),
-(3, 'Lily', '', '2016-02-10', 5.23, 'Cabello crespo con tendencia a nudos', 1, 5, 16),
-(4, 'Jack', 'Macho', '2020-10-16', 3.50, 'Agresivo', 2, 5, 8),
-(5, 'Luck', 'Macho', '2017-06-07', 5.30, 'Carinoso', 1, 9, 26),
-(6, 'Bnet', 'Macho', '2022-07-19', 12.00, '', 1, 10, 32);
+INSERT INTO `mascota` (`clave`, `nombre`, `sexo`, `fechaNac`, `peso`, `observaciones`, `estado_mascota`, `cliente`, `raza`, `ultima_modificacion`) VALUES
+(1, 'Toby', '', '2018-12-12', 3.50, 'Muerde y ladra sin control (tener cuidado)', 1, 8, 1, '2026-04-12 12:50:30.722631'),
+(2, 'Sofia', '', '2024-01-12', 0.08, 'El animla es bastante timido favor de tratarlo bonito', 1, 6, 13, '2026-04-12 12:50:30.722631'),
+(3, 'Lily', '', '2016-02-10', 5.23, 'Cabello crespo con tendencia a nudos', 1, 5, 16, '2026-04-12 12:50:30.722631'),
+(4, 'Jack', 'Macho', '2020-10-16', 3.50, 'Agresivo', 2, 5, 8, '2026-04-12 12:50:30.722631'),
+(5, 'Luck', 'Macho', '2017-06-07', 5.30, 'Carinoso', 1, 9, 26, '2026-04-12 12:50:30.722631'),
+(6, 'Bnet', 'Macho', '2022-07-19', 12.00, '', 1, 10, 32, '2026-04-12 12:50:30.722631');
 
 -- --------------------------------------------------------
 
@@ -783,7 +791,9 @@ INSERT INTO `telefono_cliente` (`clave`, `Telefono`, `cliente`) VALUES
 (3, '6645302806', 8),
 (4, '6642804000', 9),
 (5, '6646040737', 10),
-(9, '6642804001', 5);
+(9, '6642804001', 5),
+(10, '6646040738', 11),
+(11, '6646644646', 12);
 
 -- --------------------------------------------------------
 
@@ -796,6 +806,13 @@ CREATE TABLE `telefono_empleado` (
   `Telefono` varchar(15) NOT NULL,
   `empleado` int(11) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Volcado de datos para la tabla `telefono_empleado`
+--
+
+INSERT INTO `telefono_empleado` (`clave`, `Telefono`, `empleado`) VALUES
+(1, '6646040737', 6);
 
 -- --------------------------------------------------------
 
@@ -1080,7 +1097,7 @@ ALTER TABLE `cita`
 -- AUTO_INCREMENT de la tabla `cliente`
 --
 ALTER TABLE `cliente`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=13;
 
 --
 -- AUTO_INCREMENT de la tabla `django_admin_log`
@@ -1098,13 +1115,13 @@ ALTER TABLE `django_content_type`
 -- AUTO_INCREMENT de la tabla `django_migrations`
 --
 ALTER TABLE `django_migrations`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=28;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=31;
 
 --
 -- AUTO_INCREMENT de la tabla `empleado`
 --
 ALTER TABLE `empleado`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT de la tabla `estado_cita`
@@ -1164,13 +1181,13 @@ ALTER TABLE `tamaño`
 -- AUTO_INCREMENT de la tabla `telefono_cliente`
 --
 ALTER TABLE `telefono_cliente`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
 -- AUTO_INCREMENT de la tabla `telefono_empleado`
 --
 ALTER TABLE `telefono_empleado`
-  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `clave` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT de la tabla `tipo_pago`
