@@ -460,7 +460,7 @@ tbody tr:last-child td{border-bottom:none;}
         <div class="form-group" id="mascEstadoGrupo" style="display:none;"><label class="form-label">Estado</label><select class="form-control" id="masc-estado"></select></div>
         <div class="form-group"><label class="form-label">Fecha de Nacimiento</label><input class="form-control" id="masc-fecha" type="date"></div>
         <div class="form-group"><label class="form-label">Peso (kg)</label><input class="form-control" id="masc-peso" type="number" step="0.01" placeholder="Ej: 3.5"></div>
-        <div class="form-group full"><label class="form-label">Observaciones</label><textarea class="form-control" id="masc-obs" rows="2" placeholder="Notas adicionales..."></textarea></div>
+        <div class="form-group full"><label class="form-label">Observaciones <span style="color:#e74a3b">*</span></label><textarea class="form-control" id="masc-obs" rows="2" placeholder="Notas adicionales..."></textarea></div>
       </div>
     </div>
     <div class="modal-footer">
@@ -559,8 +559,8 @@ tbody tr:last-child td{border-bottom:none;}
           <input class="form-control" id="cita-piel" placeholder="Ej: Seca, irritada">
         </div>
         <div class="form-group full">
-          <label class="form-label">Observaciones</label>
-          <textarea class="form-control" id="cita-obs" rows="2" placeholder="Notas adicionales..."></textarea>
+          <label class="form-label">Observaciones <span style="color:#e74a3b">*</span></label>
+          <textarea class="form-control" id="cita-obs" rows="2" placeholder="Requerido: motivo, condición del animal..."></textarea>
         </div>
       </div>
 
@@ -588,7 +588,8 @@ tbody tr:last-child td{border-bottom:none;}
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn-action btn-secondary" onclick="cerrarModal('modalCita')">Cancelar</button>
+      <button class="btn-action btn-secondary" onclick="cerrarModal('modalCita')">Cerrar</button>
+      <button class="btn-action btn-danger" id="btnCancelarCitaEdit" style="display:none;" onclick="cancelarCitaDesdeModal()">🚫 Cancelar Cita</button>
       <button class="btn-action btn-primary" onclick="guardarCita()">💾 Guardar Cita</button>
     </div>
   </div>
@@ -1061,7 +1062,7 @@ function abrirModalMascota(modo,data=null){
   document.getElementById('masc-id').value=data?data.clave:'';
   document.getElementById('masc-nombre').value=data?data.nombre:'';
   document.getElementById('masc-sexo').value=data?data.sexo||'Macho':'Macho';
-  document.getElementById('masc-fecha').value=data?data.fechaNac:'';
+  document.getElementById('masc-fecha').value=data?data.fechaNac:'';document.getElementById('masc-fecha').max=new Date().toISOString().split('T')[0];
   document.getElementById('masc-peso').value=data?data.peso:'';
   document.getElementById('masc-obs').value=data?data.observaciones:'';
   document.getElementById('mascEstadoGrupo').style.display=modo==='editar'?'block':'none';
@@ -1175,8 +1176,12 @@ async function guardarMascota(){
   if(!cliId){showError('err-masc-cliente');valid=false;}else hideError('err-masc-cliente');
   if(!razaId){showError('err-masc-raza');valid=false;}else hideError('err-masc-raza');
   if(!valid) return;
+  const obsValMasc=document.getElementById('masc-obs').value.trim();
+  if(!obsValMasc){showToast('Las observaciones son obligatorias','error');return;}
   const pk=document.getElementById('masc-id').value;
-  const body={nombre,sexo:document.getElementById('masc-sexo').value,fechaNac:document.getElementById('masc-fecha').value||null,peso:document.getElementById('masc-peso').value||null,observaciones:document.getElementById('masc-obs').value.trim(),cliente_id:parseInt(cliId),raza_id:parseInt(razaId),estado_id:parseInt(document.getElementById('masc-estado').value)};
+  const fechaNacAdmin=document.getElementById('masc-fecha').value;
+  if(fechaNacAdmin){const hoy=new Date();hoy.setHours(0,0,0,0);const fn=new Date(fechaNacAdmin+'T00:00:00');if(fn>hoy){showToast('La fecha de nacimiento no puede ser una fecha futura','error');return;}}
+  const body={nombre,sexo:document.getElementById('masc-sexo').value,fechaNac:fechaNacAdmin||null,peso:document.getElementById('masc-peso').value||null,observaciones:document.getElementById('masc-obs').value.trim(),cliente_id:parseInt(cliId),raza_id:parseInt(razaId),estado_id:parseInt(document.getElementById('masc-estado').value)};
   const r=pk?await apiFetch('/api/mascotas/'+pk,{method:'PUT',body}):await apiFetch('/api/mascotas',{method:'POST',body});
   if(r.ok){cerrarModal('modalMascota');showToast(pk?'Mascota actualizada ✓':'Mascota registrada ✓','success');await cargarCatalogos();cargarMascotas();}
   else showToast(r.error||'Error al guardar','error');
@@ -1386,6 +1391,11 @@ function abrirModalCita(modo,data=null){
       document.getElementById('cita-estado').value=catalogos.estados_cita[0].clave;
   }
   limpiarErrores(['err-cita-mascota','err-cita-fecha','err-cita-hora','err-cita-servicios']);
+  // Mostrar botón cancelar cita y estado solo en modo edición
+  const esEdicion = modo === 'editar';
+  document.getElementById('btnCancelarCitaEdit').style.display = esEdicion ? 'inline-flex' : 'none';
+  const estadoGrupo = document.getElementById('cita-estado').parentElement;
+  estadoGrupo.style.display = esEdicion ? 'block' : 'none';
   document.getElementById('modalCita').classList.add('open');
 }
 
@@ -1439,6 +1449,8 @@ async function guardarCita(){
   const servicios=getServiciosCita();
   if(!servicios.length){showError('err-cita-servicios');document.getElementById('err-cita-servicios').style.display='block';valid=false;}
   else{document.getElementById('err-cita-servicios').style.display='none';}
+  const obsVal=document.getElementById('cita-obs').value.trim();
+  if(!obsVal){showToast('Las observaciones son obligatorias','error');valid=false;}
   if(!valid) return;
   const pk=document.getElementById('cita-id').value;
   const periodo=document.getElementById('cita-periodo').value;
@@ -1461,6 +1473,18 @@ async function guardarCita(){
     }
     await cargarCatalogos();cargarCitas();
   } else showToast(r.error||'Error al guardar','error');
+}
+async function cancelarCitaDesdeModal(){
+  const pk=document.getElementById('cita-id').value;
+  if(!pk)return;
+  const c=allCitas.find(x=>x.clave===parseInt(pk));
+  const label=c?`${c.mascota_nombre} — ${c.fecha}`:`#${pk}`;
+  if(!confirm(`¿Cancelar la cita ${label}? Esta acción no se puede deshacer.`))return;
+  const estCancel=catalogos.estados_cita&&catalogos.estados_cita.find(e=>e.nombre.toLowerCase().includes('cancel'));
+  if(!estCancel){showToast('No se encontró el estado Cancelada','error');return;}
+  const r=await apiFetch('/api/citas/'+pk+'/estado/',{method:'POST',body:{estado_id:estCancel.clave}});
+  if(r.ok){cerrarModal('modalCita');showToast('Cita cancelada ✓','success');await cargarCatalogos();cargarCitas();}
+  else showToast(r.error||'Error al cancelar','error');
 }
 async function confirmarEliminarCita(){
   const r=await apiFetch('/api/citas/'+currentBajaId,{method:'DELETE'});

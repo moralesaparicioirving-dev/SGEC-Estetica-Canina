@@ -583,12 +583,28 @@ def api_mascotas(request):
             if Mascota.objects.filter(nombre__iexact=nombre, cliente=cliente).exists():
                 return JsonResponse({"ok": False, "error": f"Este cliente ya tiene una mascota llamada '{nombre}'."})
 
+            # Validar fecha de nacimiento: no puede ser futura
+            fecha_nac = body.get("fechaNac") or None
+            if fecha_nac:
+                from datetime import date
+                try:
+                    fecha_nac_dt = date.fromisoformat(fecha_nac)
+                    if fecha_nac_dt > date.today():
+                        return JsonResponse({"ok": False, "error": "La fecha de nacimiento no puede ser una fecha futura."})
+                except ValueError:
+                    return JsonResponse({"ok": False, "error": "Formato de fecha de nacimiento inválido."})
+
+            # Validar observaciones obligatorias
+            observaciones_masc = body.get("observaciones", "").strip()
+            if not observaciones_masc:
+                return JsonResponse({"ok": False, "error": "Las observaciones son obligatorias al registrar una mascota."})
+
             mascota = Mascota.objects.create(
                 nombre=nombre,
                 sexo=body.get("sexo", "Macho"),
-                fechanac=body.get("fechaNac") or None,
+                fechanac=fecha_nac,
                 peso=body.get("peso") or None,
-                observaciones=body.get("observaciones", ""),
+                observaciones=observaciones_masc,
                 cliente=cliente,
                 raza=get_object_or_404(Raza, clave=body["raza_id"]),
                 estado_mascota=EstadoMascota.objects.get(nombre__iexact='Activo'),
@@ -630,11 +646,24 @@ def api_mascota_detalle(request, pk):
             mascota.nombre = body.get("nombre", mascota.nombre)
             mascota.sexo = body.get("sexo", mascota.sexo or "Macho")
             if "fechaNac" in body:
-                mascota.fechanac = body["fechaNac"] or None
+                fecha_nac_put = body["fechaNac"] or None
+                if fecha_nac_put:
+                    from datetime import date
+                    try:
+                        fecha_nac_dt = date.fromisoformat(fecha_nac_put)
+                        if fecha_nac_dt > date.today():
+                            return JsonResponse({"ok": False, "error": "La fecha de nacimiento no puede ser una fecha futura."})
+                    except ValueError:
+                        return JsonResponse({"ok": False, "error": "Formato de fecha de nacimiento inválido."})
+                mascota.fechanac = fecha_nac_put
             if "peso" in body:
                 mascota.peso = body["peso"] or None
             if "observaciones" in body:
-                mascota.observaciones = body["observaciones"]
+                obs_put = body["observaciones"].strip() if body["observaciones"] else ""
+                # Si se envía el campo observaciones explícitamente, debe tener valor
+                if not obs_put and "nombre" in body:  # "nombre" en body = es edición completa, no toggle
+                    return JsonResponse({"ok": False, "error": "Las observaciones son obligatorias."})
+                mascota.observaciones = obs_put
             if "cliente_id" in body:
                 mascota.cliente = get_object_or_404(Cliente, clave=body["cliente_id"])
             if "raza_id" in body:
@@ -674,7 +703,7 @@ def api_citas(request):
 
         qs = Cita.objects.select_related(
             'mascota__cliente', 'mascota__raza__tamano', 'estado_cita', 'empleado', 'modificado_por'
-        ).all().order_by('-fecha', '-hora')
+        ).all().order_by('-clave')
 
         if q:
             qs = qs.filter(Q(mascota__nombre__icontains=q) | Q(mascota__cliente__nombre__icontains=q))
@@ -796,10 +825,15 @@ def api_citas(request):
             # Empleado principal (campo directo en Cita, para la vista del estilista)
             empleado_obj = get_object_or_404(Empleado, clave=empleado_id) if empleado_id else None
 
+            # Observaciones obligatorias
+            observaciones = body.get("observaciones", "").strip()
+            if not observaciones and not desde_app:
+                return JsonResponse({"ok": False, "error": "Las observaciones son obligatorias."})
+
             cita = Cita.objects.create(
                 fecha=fecha, hora=hora,
                 indicador_tiempo=periodo,
-                observaciones=body.get("observaciones", ""),
+                observaciones=observaciones,
                 condicion_pelo=body.get("condicion_pelo", ""),
                 condicion_piel=body.get("condicion_piel", ""),
                 mascota=mascota,
@@ -907,7 +941,10 @@ def api_cita_detalle(request, pk):
             cita.fecha = fecha
             cita.hora = hora
             cita.indicador_tiempo = periodo
-            cita.observaciones = body.get("observaciones", "")
+            observaciones_put = body.get("observaciones", "").strip()
+            if not observaciones_put:
+                return JsonResponse({"ok": False, "error": "Las observaciones son obligatorias."})
+            cita.observaciones = observaciones_put
             cita.condicion_pelo = body.get("condicion_pelo", "")
             cita.condicion_piel = body.get("condicion_piel", "")
             cita.mascota = mascota
@@ -1055,6 +1092,11 @@ def api_pagos(request):
             cita = get_object_or_404(Cita, clave=body["cita_id"])
             if Pago.objects.filter(cita=cita).exists():
                 return JsonResponse({"ok": False, "error": "Esta cita ya tiene un pago registrado"})
+            # Validar que la cita esté en un estado pagable (en proceso o completada)
+            estado_nombre = cita.estado_cita.nombre.lower() if cita.estado_cita else ''
+            import re
+            if not re.search(r'proceso|complet|realiz|terminad|finaliz', estado_nombre):
+                return JsonResponse({"ok": False, "error": f"Solo se pueden registrar pagos para citas en proceso o completadas. Estado actual: '{cita.estado_cita.nombre}'"})
             monto = body.get("monto_total")
             if not monto:
                 detalles = DetalleCita.objects.filter(cita=cita)
@@ -1155,13 +1197,24 @@ def api_catalogos(request):
     tipos_pago = [{"clave": t.clave, "nombre": t.nombre} for t in TipoPago.objects.all()]
 
     pagadas = set(Pago.objects.values_list('cita_id', flat=True))
-    citas_sin_pago = [{
-        "clave": c.clave,
-        "label": f"#{c.clave} - {c.mascota.nombre} ({c.mascota.cliente.nombre}) - {c.fecha}",
-        "mascota_nombre": c.mascota.nombre,
-        "tamano_nombre": c.mascota.raza.tamano.nombre
-    } for c in Cita.objects.select_related('mascota__cliente', 'mascota__raza__tamano').all()
-      if c.clave not in pagadas]
+    # Solo citas en proceso o completadas pueden recibir pago
+    ESTADOS_PAGABLES = ['proceso', 'complet', 'realiz', 'terminad', 'finaliz']
+    citas_pagables = Cita.objects.select_related(
+        'mascota__cliente', 'mascota__raza__tamano', 'estado_cita'
+    ).filter(
+        estado_cita__nombre__iregex=r'proceso|complet|realiz|terminad|finaliz'
+    )
+    citas_sin_pago = [
+        {
+            "clave": c.clave,
+            "label": f"#{c.clave} - {c.mascota.nombre} ({c.mascota.cliente.nombre}) - {c.fecha} [{c.estado_cita.nombre}]",
+            "mascota_nombre": c.mascota.nombre,
+            "tamano_nombre": c.mascota.raza.tamano.nombre,
+            "estado": c.estado_cita.nombre,
+        }
+        for c in citas_pagables
+        if c.clave not in pagadas
+    ]
 
     estilistas = [{
         "clave": e.clave,

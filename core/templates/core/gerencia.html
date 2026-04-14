@@ -466,8 +466,8 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
               <input class="form-control" id="nc-piel" placeholder="Ej. Normal, Seca, Irritada...">
             </div>
             <div class="form-group full">
-              <label class="form-label">Observaciones generales</label>
-              <textarea class="form-control" id="nc-obs" rows="3" placeholder="Notas adicionales..."></textarea>
+              <label class="form-label">Observaciones generales <span class="req">*</span></label>
+              <textarea class="form-control" id="nc-obs" rows="3" placeholder="Requerido: motivo, condición del animal..."></textarea>
             </div>
           </div>
 
@@ -815,7 +815,7 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
         <div class="form-group" id="mascEstadoGrupo" style="display:none;"><label class="form-label">Estado</label><select class="form-control" id="mascEstado"></select></div>
         <div class="form-group"><label class="form-label">Fecha de nacimiento</label><input class="form-control" type="date" id="mascFecNac"></div>
         <div class="form-group"><label class="form-label">Peso (kg)</label><input class="form-control" type="number" step="0.1" min="0" id="mascPeso" placeholder="0.0"></div>
-        <div class="form-group full"><label class="form-label">Observaciones</label><textarea class="form-control" id="mascObs" rows="3" placeholder="Condiciones especiales, alergias..."></textarea></div>
+        <div class="form-group full"><label class="form-label">Observaciones <span class="req">*</span></label><textarea class="form-control" id="mascObs" rows="3" placeholder="Condiciones especiales, alergias..."></textarea></div>
       </div>
     </div>
     <div class="modal-foot">
@@ -892,11 +892,12 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
         <div class="form-group"><label class="form-label">Estilista principal</label><select class="form-control" id="ec-estilista"><option value="">— Sin asignar —</option></select></div>
         <div class="form-group"><label class="form-label">Condición pelo</label><input class="form-control" id="ec-pelo"></div>
         <div class="form-group"><label class="form-label">Condición piel</label><input class="form-control" id="ec-piel"></div>
-        <div class="form-group full"><label class="form-label">Observaciones</label><textarea class="form-control" id="ec-obs" rows="2"></textarea></div>
+        <div class="form-group full"><label class="form-label">Observaciones <span class="req">*</span></label><textarea class="form-control" id="ec-obs" rows="2"></textarea></div>
       </div>
     </div>
     <div class="modal-foot">
-      <button class="btn btn-outline" onclick="cerrarModal('overlayCitaEdit')">Cancelar</button>
+      <button class="btn btn-outline" onclick="cerrarModal('overlayCitaEdit')">Cerrar</button>
+      <button class="btn btn-danger" onclick="cancelarCitaDesdeEdit()">🚫 Cancelar Cita</button>
       <button class="btn btn-primary" onclick="guardarEditCita()" id="btnGuardarEdit">💾 Guardar Cambios</button>
     </div>
   </div>
@@ -1243,6 +1244,7 @@ async function guardarNuevaCita(){
   const hora=document.getElementById('nc-hora').value;
   const estado_id=document.getElementById('nc-estado').value;
   if(!mascota_id||!fecha||!hora||!estado_id)return toast('Completa los campos obligatorios','err');
+  if(!document.getElementById('nc-obs').value.trim())return toast('Las observaciones son obligatorias','err');
   if(!ncServiciosRows.length)return toast('Agrega al menos un servicio','err');
   const servicios=ncServiciosRows.filter(r=>r.servicio_id).map(r=>({servicio_id:parseInt(r.servicio_id),empleado_id:r.empleado_id?parseInt(r.empleado_id):null})).filter(r=>r.servicio_id);
   if(!servicios.length)return toast('Selecciona servicio en cada fila','err');
@@ -1374,6 +1376,7 @@ async function guardarEditCita(){
   const hora=document.getElementById('ec-hora').value;
   const estado_id=document.getElementById('ec-estado').value;
   if(!fecha||!hora||!estado_id)return toast('Completa los campos obligatorios','err');
+  if(!document.getElementById('ec-obs').value.trim())return toast('Las observaciones son obligatorias','err');
   const cOrig=allCitas.find(x=>x.clave===editandoCitaId);
   const ecPeriodo=document.getElementById('ec-periodo').value;
   const body={fecha,hora,indicador_tiempo:ecPeriodo,estado_id:parseInt(estado_id),mascota_id:cOrig.mascota_id,observaciones:document.getElementById('ec-obs').value,condicion_pelo:document.getElementById('ec-pelo').value,condicion_piel:document.getElementById('ec-piel').value,servicios:cOrig.servicios.map(s=>({servicio_id:s.servicio_id,empleado_id:s.empleado_id}))};
@@ -1386,6 +1389,20 @@ async function guardarEditCita(){
     else toast(d.error||'Error al guardar','err');
   }catch(e){toast('Error de conexión','err');}
   btn.disabled=false;btn.textContent='💾 Guardar Cambios';
+}
+
+async function cancelarCitaDesdeEdit(){
+  if(!editandoCitaId)return;
+  const c=allCitas.find(x=>x.clave===editandoCitaId);
+  const label=c?`${c.mascota_nombre} — ${c.fecha}`:`#${editandoCitaId}`;
+  pedirConfirm('🚫','Cancelar Cita',`¿Cancelar la cita ${label}?`,'Esta acción no se puede deshacer.',async()=>{
+    const estCancel=catEstadosCita.find(e=>e.nombre.toLowerCase().includes('cancel'));
+    if(!estCancel)return toast('No se encontró estado Cancelada','err');
+    const r=await fetch(`/api/citas/${editandoCitaId}/estado/`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({estado_id:estCancel.clave})});
+    const d=await r.json();
+    if(d.ok){toast('Cita cancelada');cerrarModal('overlayCitaEdit');loaded.citas=false;loadCitas();}
+    else toast(d.error||'Error al cancelar','err');
+  },'🚫 Cancelar Cita','btn-danger');
 }
 
 function cancelarCita(id){
@@ -1613,7 +1630,7 @@ function abrirModalMascota(){
   editandoMascotaId=null;
   document.getElementById('modalMascTitle').textContent='Nueva Mascota';
   document.getElementById('modalMascSub').textContent='Completa los datos';
-  ['mascNombre','mascFecNac','mascPeso','mascObs'].forEach(id=>document.getElementById(id).value='');
+  ['mascNombre','mascFecNac','mascPeso','mascObs'].forEach(id=>document.getElementById(id).value='');document.getElementById('mascFecNac').max=new Date().toISOString().split('T')[0];
   document.getElementById('mascSexo').value='Macho';
   document.getElementById('mascEstadoGrupo').style.display='none';
   abrirOverlay('overlayMascota');
@@ -1625,7 +1642,7 @@ async function editarMascota(id){
   document.getElementById('modalMascSub').textContent=`Editando: ${m.nombre} · Última modificación: ${m.ultima_modificacion||'—'}`;
   document.getElementById('mascNombre').value=m.nombre;
   document.getElementById('mascSexo').value=m.sexo||'Macho';
-  document.getElementById('mascFecNac').value=m.fechaNac||'';
+  document.getElementById('mascFecNac').value=m.fechaNac||'';document.getElementById('mascFecNac').max=new Date().toISOString().split('T')[0];
   document.getElementById('mascPeso').value=m.peso||'';
   document.getElementById('mascObs').value=m.observaciones||'';
   document.getElementById('mascCliente').value=m.cliente_id;
@@ -1639,6 +1656,9 @@ async function guardarMascota(){
   const raza=document.getElementById('mascRaza').value;
   const cliente=document.getElementById('mascCliente').value;
   if(!nombre||!raza||!cliente)return toast('Nombre, raza y cliente son obligatorios','err');
+  if(!document.getElementById('mascObs').value.trim())return toast('Las observaciones son obligatorias','err');
+  const fechaNacVal=document.getElementById('mascFecNac').value;
+  if(fechaNacVal){const hoy=new Date();hoy.setHours(0,0,0,0);const fn=new Date(fechaNacVal+'T00:00:00');if(fn>hoy)return toast('La fecha de nacimiento no puede ser una fecha futura','err');}
   const body={nombre,sexo:document.getElementById('mascSexo').value,raza_id:parseInt(raza),cliente_id:parseInt(cliente),estado_id:parseInt(document.getElementById('mascEstado').value),fechaNac:document.getElementById('mascFecNac').value||null,peso:document.getElementById('mascPeso').value||null,observaciones:document.getElementById('mascObs').value};
   try{
     const url=editandoMascotaId?`/api/mascotas/${editandoMascotaId}/`:'/api/mascotas/';
