@@ -208,7 +208,10 @@ class _MisMascotasViewState extends State<_MisMascotasView> {
       });
 
       // 🌟 1. Extraemos solo los IDs de las mascotas que acabamos de descargar
-      final ids = _mascotas.map<int>((m) => int.parse(m['id'].toString())).toList();
+      final ids = _mascotas
+          .map<int>((m) => m['clave'] is int ? m['clave'] as int : int.tryParse(m['clave'].toString()) ?? 0)
+          .where((id) => id != 0)
+          .toList();
       
       // 🌟 2. Mandamos a llamar la función para que cargue las fotos de esos IDs
       _cargarFotosGuardadas(ids);
@@ -1092,6 +1095,7 @@ class _TarjetaCita extends StatelessWidget {
     final estado   = _textoVacio(cita['estado'], 'Pendiente');
     final total    = _textoVacio(cita['total'], '0.00');
     final estilista = _textoVacio(cita['empleado_nombre'], 'Por asignar');
+    final observaciones = (cita['observaciones'] ?? '').toString().trim();
     final color    = _colorEstado(estado);
 
     final srvList = (cita['servicios'] as List? ?? []);
@@ -1165,6 +1169,42 @@ class _TarjetaCita extends StatelessWidget {
                       fontSize: 13, color: Colors.grey.shade700))),
             ]),
             const SizedBox(height: 12),
+            // ── Observación del estilista (solo si existe) ──
+            if (observaciones.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amber.shade200),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.sticky_note_2_rounded,
+                        size: 16, color: Colors.amber),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Nota del estilista:',
+                              style: GoogleFonts.poppins(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.brown.shade700)),
+                          const SizedBox(height: 2),
+                          Text(observaciones,
+                              style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  color: Colors.brown.shade600)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(

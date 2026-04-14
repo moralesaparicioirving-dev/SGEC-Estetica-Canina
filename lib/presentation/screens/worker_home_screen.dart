@@ -196,6 +196,8 @@ class _WorkerHomeScreenState extends State<WorkerHomeScreen> {
     _empId  = prefs.getInt('empleado_id');
     _nombre = prefs.getString('empleado_nombre') ?? 'Estilista';
     if (_empId == null || !mounted) return;
+    // Forzar rebuild para que _AgendaView reciba el empId correcto desde el inicio
+    setState(() {});
     _ultima = DateTime.now();
     _timer  = Timer.periodic(const Duration(seconds: 30), (_) => _poll());
   }
@@ -287,7 +289,15 @@ class _AgendaViewState extends State<_AgendaView> {
     setState(() => _loading = true);
     if (widget.empId != null) {
       final data = await _api.obtenerCitasEstilista(widget.empId!);
-      if (mounted) setState(() { _citas = data; _loading = false; });
+      // Filtrar solo las citas agendadas para HOY
+      final hoy = DateTime.now();
+      final hoyCadena =
+          '${hoy.year}-${hoy.month.toString().padLeft(2, '0')}-${hoy.day.toString().padLeft(2, '0')}';
+      final citasDeHoy = data.where((c) {
+        final fechaCita = (c['fecha'] ?? '').toString();
+        return fechaCita == hoyCadena;
+      }).toList();
+      if (mounted) setState(() { _citas = citasDeHoy; _loading = false; });
     } else {
       if (mounted) setState(() => _loading = false);
     }
@@ -318,7 +328,9 @@ class _AgendaViewState extends State<_AgendaView> {
     return Column(children: [
       _Encabezado(
         titulo: 'Mi Agenda',
-        sub: '${_citas.length} cita${_citas.length != 1 ? 's' : ''} agendadas',
+        sub: _citas.isEmpty
+            ? 'Sin citas para hoy'
+            : '${_citas.length} cita${_citas.length != 1 ? 's' : ''} para hoy',
         trailing: IconButton(icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             onPressed: _cargar),
       ),
@@ -809,6 +821,13 @@ class _DetalleMascotaState extends State<_DetalleMascota> {
           _par(Icons.cleaning_services_rounded, 'Servicio',
               traducirServicios(ci['servicios'] ?? ci['servicios_nombres'])),
           _par(Icons.schedule_rounded, 'Hora', ci['hora'] ?? '-'),
+          _par(Icons.person_rounded, 'Estilista',
+              (ci['empleado_nombre'] != null && ci['empleado_nombre'].toString().trim().isNotEmpty)
+                  ? ci['empleado_nombre'].toString()
+                  : 'Por asignar'),
+          if ((ci['observaciones'] ?? '').toString().trim().isNotEmpty)
+            _par(Icons.sticky_note_2_rounded, 'Observaciones',
+                ci['observaciones'].toString()),
         ]),
         const SizedBox(height: 14),
         Text('Historial Médico', style: GoogleFonts.poppins(
