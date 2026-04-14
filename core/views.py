@@ -94,10 +94,13 @@ def _validar_horario_laboral(fecha_str, hora_str, periodo):
 
 
 def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_cita_id=None):
+    """
+    Verifica que el estilista no tenga otra cita dentro de una ventana de ±2 horas.
+    Incluye la misma hora exacta (usa <= en la comparación).
+    """
     from datetime import datetime as dt, timedelta
     hora_24 = _hora_24(hora_str, periodo)
     hora_dt = dt.strptime(hora_24, '%H:%M')
-
     base = dt(2000, 1, 1, hora_dt.hour, hora_dt.minute)
     desde_dt = max(base - timedelta(hours=2), dt(2000, 1, 1, 0, 0))
     hasta_dt = min(base + timedelta(hours=2), dt(2000, 1, 1, 23, 59))
@@ -118,7 +121,8 @@ def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_
             continue
         hora_existente_24 = _hora_24(cita.hora.strftime('%H:%M'), cita.indicador_tiempo or 'AM')
         cita_dt = dt.strptime(f"2000-01-01 {hora_existente_24}", '%Y-%m-%d %H:%M')
-        if desde_dt < cita_dt < hasta_dt:
+        # <= para capturar también la misma hora exacta
+        if desde_dt <= cita_dt <= hasta_dt:
             try:
                 emp = Empleado.objects.get(clave=empleado_id)
                 hora_display = cita_dt.strftime('%I:%M').lstrip('0') or '12'
@@ -129,20 +133,6 @@ def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_
                 )
             except Exception:
                 return "El estilista ya tiene una cita dentro del rango de 2 horas."
-    return None
-
-    if excluir_cita_id:
-        qs = qs.exclude(cita__clave=excluir_cita_id)
-
-    if qs.exists():
-        try:
-            emp = Empleado.objects.get(clave=empleado_id)
-            cita_conflicto = qs.first().cita
-            hora_conflicto = cita_conflicto.hora.strftime('%I:%M %p') if cita_conflicto.hora else '—'
-            periodo_conflicto = cita_conflicto.indicador_tiempo or ''
-            return f"El estilista {emp.nombre} {emp.primerapel} ya tiene una cita a las {hora_conflicto} {periodo_conflicto}. Se requieren al menos 2 horas entre citas."
-        except Exception:
-            return "El estilista ya tiene una cita dentro del rango de 2 horas."
     return None
 
 
@@ -463,19 +453,33 @@ def api_cliente_detalle(request, pk):
             "estado_id": cliente.estado.clave,
             "fecha_registro": str(cliente.fecha_registro) if cliente.fecha_registro else '—',
             "mascotas": mascotas,
+            "ultima_modificacion": cliente.ultima_modificacion.strftime('%Y-%m-%d %H:%M') if cliente.ultima_modificacion else '—',
+            "modificado_por": f"{cliente.modificado_por.nombre} {cliente.modificado_por.primerapel}" if cliente.modificado_por else '—',
         }})
 
     elif request.method == "PUT":
         try:
             body = json.loads(request.body)
-            cliente.nombre = body["nombre"]
-            cliente.primerapel = body["primerApel"]
-            cliente.segapel = body.get("segApel", "")
-            cliente.correo = body.get("correo") or None
-            cliente.estado = EstadoCliente.objects.get(clave=body.get("estado_id", 1))
+            # Usar .get() con fallback al valor actual para que funcione tanto
+            # la edición completa como el toggle de estado (que solo envía estado_id)
+            cliente.nombre = body.get("nombre", cliente.nombre)
+            cliente.primerapel = body.get("primerApel", cliente.primerapel)
+            cliente.segapel = body.get("segApel", cliente.segapel or "")
+            if "correo" in body:
+                cliente.correo = body["correo"] or None
+            cliente.estado = EstadoCliente.objects.get(clave=body.get("estado_id", cliente.estado.clave))
+
+            # RF27: Auditoría
+            cliente.ultima_modificacion = timezone.now()
+            editor_id = request.session.get('empleado_id')
+            if editor_id:
+                try:
+                    cliente.modificado_por = Empleado.objects.get(clave=editor_id)
+                except Empleado.DoesNotExist:
+                    pass
+
             cliente.save()
 
-            # RF-W01: Validar teléfonos duplicados (excluir los del propio cliente)
             telefonos = body.get("telefonos", [])
             tel_simple = body.get("telefono", "").strip()
             if not telefonos and tel_simple:
@@ -491,7 +495,20 @@ def api_cliente_detalle(request, pk):
                 tel_val = tel.strip() if isinstance(tel, str) else tel.get("telefono", "").strip()
                 if tel_val:
                     TelefonoCliente.objects.create(telefono=tel_val, cliente=cliente)
-            return JsonResponse({"ok": True})
+
+            # Cascada estado mascotas
+            nuevo_estado = cliente.estado.nombre
+            mascotas_cambiadas = 0
+            if 'inactiv' in nuevo_estado.lower():
+                estado_masc = EstadoMascota.objects.filter(nombre__icontains='Inactivo').first()
+                if estado_masc:
+                    mascotas_cambiadas = Mascota.objects.filter(cliente=cliente).exclude(estado_mascota=estado_masc).update(estado_mascota=estado_masc)
+            elif 'activ' in nuevo_estado.lower():
+                estado_masc = EstadoMascota.objects.filter(nombre__icontains='Activo').first()
+                if estado_masc:
+                    mascotas_cambiadas = Mascota.objects.filter(cliente=cliente).exclude(estado_mascota=estado_masc).update(estado_mascota=estado_masc)
+
+            return JsonResponse({"ok": True, "mascotas_cambiadas": mascotas_cambiadas, "nuevo_estado_cliente": nuevo_estado})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
 
@@ -499,8 +516,23 @@ def api_cliente_detalle(request, pk):
         try:
             estado_inactivo = EstadoCliente.objects.get(nombre__icontains='Inactivo')
             cliente.estado = estado_inactivo
+            # RF27: Auditoría en baja
+            cliente.ultima_modificacion = timezone.now()
+            editor_id = request.session.get('empleado_id')
+            if editor_id:
+                try:
+                    cliente.modificado_por = Empleado.objects.get(clave=editor_id)
+                except Empleado.DoesNotExist:
+                    pass
             cliente.save()
-            return JsonResponse({"ok": True})
+            # Cascada: inactivar mascotas del cliente
+            estado_masc_inactivo = EstadoMascota.objects.filter(nombre__icontains='Inactivo').first()
+            mascotas_inactivadas = 0
+            if estado_masc_inactivo:
+                mascotas_inactivadas = Mascota.objects.filter(cliente=cliente).exclude(
+                    estado_mascota=estado_masc_inactivo
+                ).update(estado_mascota=estado_masc_inactivo)
+            return JsonResponse({"ok": True, "mascotas_inactivadas": mascotas_inactivadas})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
 
@@ -516,7 +548,7 @@ def api_mascotas(request):
     if request.method == "GET":
         q = request.GET.get('q', '').strip()
         cliente_id = request.GET.get('cliente_id')
-        qs = Mascota.objects.select_related('cliente', 'raza__tamano', 'estado_mascota').all()
+        qs = Mascota.objects.select_related('cliente', 'raza__tamano', 'estado_mascota', 'modificado_por').all()
         if q:
             qs = qs.filter(Q(nombre__icontains=q) | Q(cliente__nombre__icontains=q))
         if cliente_id:
@@ -537,6 +569,7 @@ def api_mascotas(request):
             "tamano_id": m.raza.tamano.clave,
             "tamano_nombre": m.raza.tamano.nombre,
             "ultima_modificacion": str(m.ultima_modificacion.strftime('%Y-%m-%d %H:%M')) if m.ultima_modificacion else '—',
+            "modificado_por": f"{m.modificado_por.nombre} {m.modificado_por.primerapel}" if m.modificado_por else '—',
         } for m in qs]
         return JsonResponse({"ok": True, "data": data})
 
@@ -579,40 +612,48 @@ def api_mascota_detalle(request, pk):
             "observaciones":  mascota.observaciones or "",
             "estado":         mascota.estado_mascota.nombre,
             "estado_id":      mascota.estado_mascota.clave,
-            "ultima_modificacion": str(mascota.ultima_modificacion.strftime('%Y-%m-%d %H:%M')) if mascota.ultima_modificacion else '—',
             "cliente_id":     mascota.cliente.clave,
             "cliente_nombre": f"{mascota.cliente.nombre} {mascota.cliente.primerapel}",
             "raza_id":        mascota.raza.clave,
             "raza_nombre":    mascota.raza.nombre,
             "tamano_id":      mascota.raza.tamano.clave,
             "tamano_nombre":  mascota.raza.tamano.nombre,
+            "ultima_modificacion": mascota.ultima_modificacion.strftime('%Y-%m-%d %H:%M') if mascota.ultima_modificacion else '—',
+            "modificado_por": f"{mascota.modificado_por.nombre} {mascota.modificado_por.primerapel}" if mascota.modificado_por else '—',
         }})
 
     if request.method == "PUT":
         try:
             body = json.loads(request.body)
-            mascota.nombre = body["nombre"]
+            # Usar .get() con fallback para que funcione tanto edición completa
+            # como el toggle de estado (que solo envía estado_id)
+            mascota.nombre = body.get("nombre", mascota.nombre)
             mascota.sexo = body.get("sexo", mascota.sexo or "Macho")
-            mascota.fechanac = body.get("fechaNac") or None
-            mascota.peso = body.get("peso") or None
-            mascota.observaciones = body.get("observaciones", "")
-            mascota.cliente = get_object_or_404(Cliente, clave=body["cliente_id"])
-            mascota.raza = get_object_or_404(Raza, clave=body["raza_id"])
-            mascota.estado_mascota = EstadoMascota.objects.get(clave=body.get("estado_id", 1))
+            if "fechaNac" in body:
+                mascota.fechanac = body["fechaNac"] or None
+            if "peso" in body:
+                mascota.peso = body["peso"] or None
+            if "observaciones" in body:
+                mascota.observaciones = body["observaciones"]
+            if "cliente_id" in body:
+                mascota.cliente = get_object_or_404(Cliente, clave=body["cliente_id"])
+            if "raza_id" in body:
+                mascota.raza = get_object_or_404(Raza, clave=body["raza_id"])
+            mascota.estado_mascota = EstadoMascota.objects.get(clave=body.get("estado_id", mascota.estado_mascota.clave))
+
+            # RF27: Auditoría
+            mascota.ultima_modificacion = timezone.now()
+            editor_id = request.session.get('empleado_id')
+            if editor_id:
+                try:
+                    mascota.modificado_por = Empleado.objects.get(clave=editor_id)
+                except Empleado.DoesNotExist:
+                    pass
+
             mascota.save()
             return JsonResponse({"ok": True})
         except Exception as e:
             return JsonResponse({"ok": False, "error": str(e)})
-
-    elif request.method == "DELETE":
-        try:
-            mascota.estado_mascota = EstadoMascota.objects.get(nombre__icontains='Inactivo')
-            mascota.save()
-            return JsonResponse({"ok": True})
-        except Exception as e:
-            return JsonResponse({"ok": False, "error": str(e)})
-
-    return JsonResponse({"ok": False})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -632,7 +673,7 @@ def api_citas(request):
         print(f"👉 ATENCIÓN: El cliente_id recibido desde Flutter es: '{cliente_id}'")
 
         qs = Cita.objects.select_related(
-            'mascota__cliente', 'mascota__raza__tamano', 'estado_cita', 'empleado'
+            'mascota__cliente', 'mascota__raza__tamano', 'estado_cita', 'empleado', 'modificado_por'
         ).all().order_by('-fecha', '-hora')
 
         if q:
@@ -682,6 +723,8 @@ def api_citas(request):
                 "servicios": servicios_list,
                 "total": str(round(total_cita, 2)),
                 "creada_desde_app": c.creada_desde_app,
+                "ultima_modificacion": c.ultima_modificacion.strftime('%Y-%m-%d %H:%M') if c.ultima_modificacion else '—',
+                "modificado_por": f"{c.modificado_por.nombre} {c.modificado_por.primerapel}" if c.modificado_por else '—',
             })
         return JsonResponse({"ok": True, "data": data})
     
@@ -734,14 +777,23 @@ def api_citas(request):
 
             # Validar conflicto de estilista (hora exacta)
             servicios_data = body.get("servicios", [])
+            empleados_validados = set()
+            # Validar el empleado principal de la cita
+            empleado_id = body.get("empleado_id")
+            if empleado_id:
+                err_est = _validar_conflicto_estilista(empleado_id, fecha, hora, periodo)
+                if err_est:
+                    return JsonResponse({"ok": False, "error": err_est})
+                empleados_validados.add(empleado_id)
+            # Validar empleados en servicios (evitar duplicados)
             for s in servicios_data:
-                if "empleado_id" in s:
+                if "empleado_id" in s and s["empleado_id"] not in empleados_validados:
                     err_est = _validar_conflicto_estilista(s["empleado_id"], fecha, hora, periodo)
                     if err_est:
                         return JsonResponse({"ok": False, "error": err_est})
+                    empleados_validados.add(s["empleado_id"])
 
             # Empleado principal (campo directo en Cita, para la vista del estilista)
-            empleado_id = body.get("empleado_id")
             empleado_obj = get_object_or_404(Empleado, clave=empleado_id) if empleado_id else None
 
             cita = Cita.objects.create(
@@ -792,6 +844,7 @@ def api_citas(request):
 
 
 @csrf_exempt
+@csrf_exempt
 def api_cita_detalle(request, pk):
     cita = get_object_or_404(Cita, clave=pk)
 
@@ -810,6 +863,8 @@ def api_cita_detalle(request, pk):
             "observaciones":  cita.observaciones or '',
             "condicion_pelo": cita.condicion_pelo or '',
             "condicion_piel": cita.condicion_piel or '',
+            "ultima_modificacion": cita.ultima_modificacion.strftime('%Y-%m-%d %H:%M') if cita.ultima_modificacion else '—',
+            "modificado_por": f"{cita.modificado_por.nombre} {cita.modificado_por.primerapel}" if cita.modificado_por else '—',
             "servicios": [{
                 "servicio_id":     d.servicio.clave,
                 "servicio_nombre": d.servicio.nombre,
@@ -830,17 +885,24 @@ def api_cita_detalle(request, pk):
             if periodo not in ("AM", "PM"):
                 periodo = "AM"
 
-            # Validar horario laboral
             error_horario = _validar_horario_laboral(fecha, hora, periodo)
             if error_horario:
                 return JsonResponse({"ok": False, "error": error_horario})
 
             servicios_data = body.get("servicios", [])
+            empleados_validados_put = set()
+            empleado_id_put = body.get("empleado_id")
+            if empleado_id_put:
+                err_est = _validar_conflicto_estilista(empleado_id_put, fecha, hora, periodo, excluir_cita_id=pk)
+                if err_est:
+                    return JsonResponse({"ok": False, "error": err_est})
+                empleados_validados_put.add(empleado_id_put)
             for s in servicios_data:
-                if "empleado_id" in s:
+                if "empleado_id" in s and s["empleado_id"] not in empleados_validados_put:
                     err_est = _validar_conflicto_estilista(s["empleado_id"], fecha, hora, periodo, excluir_cita_id=pk)
                     if err_est:
                         return JsonResponse({"ok": False, "error": err_est})
+                    empleados_validados_put.add(s["empleado_id"])
 
             cita.fecha = fecha
             cita.hora = hora
@@ -853,6 +915,16 @@ def api_cita_detalle(request, pk):
             empleado_id = body.get("empleado_id")
             if empleado_id:
                 cita.empleado = get_object_or_404(Empleado, clave=empleado_id)
+
+            # RF27: Auditoría
+            cita.ultima_modificacion = timezone.now()
+            editor_id = request.session.get('empleado_id')
+            if editor_id:
+                try:
+                    cita.modificado_por = Empleado.objects.get(clave=editor_id)
+                except Empleado.DoesNotExist:
+                    pass
+
             cita.save()
 
             DetalleCita.objects.filter(cita=cita).delete()
@@ -876,7 +948,6 @@ def api_cita_detalle(request, pk):
             return JsonResponse({"ok": False, "error": str(e)})
 
     return JsonResponse({"ok": False})
-
 
 @csrf_exempt
 def api_actualizar_estado_cita(request, pk):
@@ -1049,11 +1120,7 @@ def api_estilistas(request):
     qs = Empleado.objects.select_related('puesto__area').filter(
         puesto__area__nombre__icontains='estilista'
     )
-    data = [{
-        "clave": e.clave,
-        "nombre": f"{e.nombre} {e.primerapel}",
-        "puesto": e.puesto.nombre
-    } for e in qs]
+    data = [{'clave': e.clave, 'nombre': f"{e.nombre} {e.primerapel}", 'puesto': e.puesto.nombre} for e in qs]
     return JsonResponse({"ok": True, "data": data})
 
 
@@ -1101,8 +1168,8 @@ def api_catalogos(request):
         "nombre": f"{e.nombre} {e.primerapel}",
         "puesto": e.puesto.nombre
     } for e in Empleado.objects.select_related('puesto__area').filter(
-        puesto__area__nombre__icontains='estilista'
-    )]
+    puesto__area__nombre='Estilista (Groomer)'
+)]
 
     return JsonResponse({
         "ok": True,
@@ -1171,11 +1238,15 @@ def api_ger_empleados(request):
                 'fechaContra': str(e.fechacontra), 'puesto_id': e.puesto.clave,
                 'puesto_nombre': e.puesto.nombre, 'area_nombre': e.puesto.area.nombre,
                 'telefono': tel.telefono if tel else '',
+                'fecha_registro': e.fecha_registro.strftime('%Y-%m-%d %H:%M') if e.fecha_registro else '—',
             })
         return JsonResponse({'ok': True, 'data': data})
 
     elif request.method == 'POST':
         try:
+            rol = request.session.get('empleado_rol', '')
+            if rol != 'gerencia':
+                return JsonResponse({'ok': False, 'error': 'No autorizado'}, status=403)
             body = json.loads(request.body)
             puesto = get_object_or_404(Puesto, clave=body['puesto_id'])
             empleado = Empleado.objects.create(
@@ -1191,8 +1262,7 @@ def api_ger_empleados(request):
             return JsonResponse({'ok': False, 'error': str(e)})
 
     return JsonResponse({'ok': False})
-
-
+    
 @csrf_exempt
 def api_ger_empleado_detalle(request, pk):
     empleado = get_object_or_404(Empleado, clave=pk)
@@ -1200,16 +1270,26 @@ def api_ger_empleado_detalle(request, pk):
     if request.method == 'GET':
         tel = TelefonoEmpleado.objects.filter(empleado=empleado).first()
         return JsonResponse({'ok': True, 'data': {
-            'clave': empleado.clave, 'nombre': empleado.nombre,
-            'primerApel': empleado.primerapel, 'segApel': empleado.segapel or '',
-            'usuario': empleado.usuario, 'fechaContra': str(empleado.fechacontra),
-            'puesto_id': empleado.puesto.clave, 'puesto_nombre': empleado.puesto.nombre,
+            'clave': empleado.clave,
+            'nombre': empleado.nombre,
+            'primerApel': empleado.primerapel,
+            'segApel': empleado.segapel or '',
+            'usuario': empleado.usuario,
+            'fechaContra': str(empleado.fechacontra),
+            'puesto_id': empleado.puesto.clave,
+            'puesto_nombre': empleado.puesto.nombre,
             'area_nombre': empleado.puesto.area.nombre,
             'telefono': tel.telefono if tel else '',
+            'fecha_registro': empleado.fecha_registro.strftime('%Y-%m-%d %H:%M') if empleado.fecha_registro else '—',
+            'ultima_modificacion': empleado.ultima_modificacion.strftime('%Y-%m-%d %H:%M') if getattr(empleado, 'ultima_modificacion', None) else '—',
+            'modificado_por': f"{empleado.modificado_por.nombre} {empleado.modificado_por.primerapel}" if getattr(empleado, 'modificado_por', None) else '—',
         }})
 
     elif request.method == 'PUT':
         try:
+            rol = request.session.get('empleado_rol', '')
+            if rol != 'gerencia':
+                return JsonResponse({'ok': False, 'error': 'No autorizado'}, status=403)
             body = json.loads(request.body)
             empleado.nombre = body['nombre']
             empleado.primerapel = body['primerApel']
@@ -1219,6 +1299,14 @@ def api_ger_empleado_detalle(request, pk):
             if body.get('claveAcceso'):
                 empleado.claveacceso = body['claveAcceso']
             empleado.puesto = get_object_or_404(Puesto, clave=body['puesto_id'])
+            from django.utils import timezone
+            empleado.ultima_modificacion = timezone.now()
+            editor_id = request.session.get('empleado_id')
+            if editor_id:
+                try:
+                    empleado.modificado_por = Empleado.objects.get(clave=editor_id)
+                except Empleado.DoesNotExist:
+                    pass
             empleado.save()
             tel_val = body.get('telefono', '').strip()
             if tel_val:

@@ -37,6 +37,13 @@ class Empleado(models.Model):
     usuario = models.CharField(unique=True, max_length=30)
     claveacceso = models.CharField(db_column='claveAcceso', max_length=255)
     puesto = models.ForeignKey('Puesto', models.DO_NOTHING, db_column='puesto')
+    fecha_registro = models.DateTimeField(auto_now_add=True, null=True, blank=True)  # nueva linea lol
+    ultima_modificacion = models.DateTimeField(null=True, blank=True)
+    modificado_por = models.ForeignKey(
+        'self', models.SET_NULL, null=True, blank=True,
+        related_name='modificaciones_empleados',
+        db_column='modificado_por_empleado'
+    )
 
     def __str__(self):
         return f"{self.nombre} {self.primerapel}"
@@ -69,6 +76,10 @@ class Cliente(models.Model):
     correo = models.CharField(unique=True, max_length=100, blank=True, null=True)
     estado = models.ForeignKey('EstadoCliente', models.DO_NOTHING, db_column='estado')
     fecha_registro = models.DateField(auto_now_add=True, null=True, blank=True)
+    ultima_modificacion = models.DateTimeField(null=True, blank=True)
+    modificado_por = models.ForeignKey('Empleado', models.SET_NULL, null=True, blank=True,
+                                        related_name='modificaciones_clientes',
+                                        db_column='modificado_por_cliente')
 
     def __str__(self):
         return f"{self.nombre} {self.primerapel}"
@@ -155,6 +166,9 @@ class Mascota(models.Model):
     cliente = models.ForeignKey(Cliente, models.DO_NOTHING, db_column='cliente')
     raza = models.ForeignKey('Raza', models.DO_NOTHING, db_column='raza')
     ultima_modificacion = models.DateTimeField(auto_now=True, null=True, blank=True)
+    modificado_por = models.ForeignKey('Empleado', models.SET_NULL, null=True, blank=True,
+                                        related_name='modificaciones_mascotas',
+                                        db_column='modificado_por_mascota')
 
     def __str__(self):
         return self.nombre
@@ -199,6 +213,10 @@ class Cita(models.Model):
     mascota = models.ForeignKey('Mascota', models.DO_NOTHING, db_column='mascota')
     empleado = models.ForeignKey('Empleado', models.DO_NOTHING, db_column='empleado', null=True, blank=True)
     creada_desde_app = models.BooleanField(default=False)  # True = vino de Flutter
+    ultima_modificacion = models.DateTimeField(null=True, blank=True)
+    modificado_por = models.ForeignKey('Empleado', models.SET_NULL, null=True, blank=True,
+                                        related_name='modificaciones_citas',
+                                        db_column='modificado_por_cita')   
 
     def __str__(self):
         return f"Cita {self.clave}: {self.fecha} - {self.mascota.nombre}"
@@ -259,6 +277,10 @@ class Pago(models.Model):
     tipo_pago = models.ForeignKey('TipoPago', models.DO_NOTHING, db_column='tipo_pago')
     cita = models.OneToOneField(Cita, models.DO_NOTHING, db_column='cita')
     registrado_por = models.ForeignKey('Empleado', models.DO_NOTHING, db_column='registrado_por', null=True, blank=True)
+    ultima_modificacion = models.DateTimeField(null=True, blank=True)
+    modificado_por = models.ForeignKey('Empleado', models.SET_NULL, null=True, blank=True,
+                                        related_name='modificaciones_pagos',
+                                        db_column='modificado_por_pago')
 
     def __str__(self):
         return f"Pago {self.clave} - ${self.monto_total}"

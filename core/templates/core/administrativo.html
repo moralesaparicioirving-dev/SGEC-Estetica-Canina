@@ -1086,7 +1086,7 @@ async function verMascota(pk){
     <div class="detail-item"><div class="detail-key">Dueño</div><div class="detail-val">${masc.cliente_nombre}</div></div>
     <div class="detail-item"><div class="detail-key">Estado</div><div class="detail-val"><span class="status-badge ${masc.estado.toLowerCase()==='activo'?'status-activo':'status-inactivo'}">${masc.estado}</span></div></div>
     <div class="detail-item full"><div class="detail-key">Observaciones</div><div class="detail-val">${masc.observaciones||'—'}</div></div>
-    <div class="detail-item"><div class="detail-key">Última Modificación</div><div class="detail-val">${masc.ultima_modificacion||'—'}</div></div>
+    <div class="detail-item full" style="background:#f0f4ff;border-radius:6px;padding:8px 12px;border-left:3px solid #4e73df;"><div class="detail-key">📝 Última Modificación</div><div class="detail-val" style="font-size:13px">${masc.ultima_modificacion||'—'} &nbsp;·&nbsp; <strong>Por:</strong> ${masc.modificado_por||'—'}</div></div>
   `;
 
 
@@ -1405,7 +1405,8 @@ function verCita(pk){
     <div class="detail-item"><div class="detail-key">Condición Piel</div><div class="detail-val">${c.condicion_piel||'—'}</div></div>
     <div class="detail-item full"><div class="detail-key">Servicios</div><div class="detail-val">${srvHtml}</div></div>
     <div class="detail-item full"><div class="detail-key">Total</div><div class="detail-val" style="color:#4e73df;font-size:18px;font-weight:700;">$${parseFloat(c.total||0).toFixed(2)}</div></div>
-    <div class="detail-item full"><div class="detail-key">Observaciones</div><div class="detail-val">${c.observaciones||'—'}</div></div>`;
+    <div class="detail-item full"><div class="detail-key">Observaciones</div><div class="detail-val">${c.observaciones||'—'}</div></div>
+    <div class="detail-item full" style="background:#f0f4ff;border-radius:6px;padding:8px 12px;border-left:3px solid #4e73df;"><div class="detail-key">📝 Última Modificación</div><div class="detail-val" style="font-size:13px">${c.ultima_modificacion||'—'} &nbsp;·&nbsp; <strong>Por:</strong> ${c.modificado_por||'—'}</div></div>`;
   document.getElementById('modalCitaVer').classList.add('open');
 }
 function editarCita(pk){const c=allCitas.find(x=>x.clave===pk);if(c)abrirModalCita('editar',c);}
