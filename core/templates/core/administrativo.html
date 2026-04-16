@@ -1454,7 +1454,8 @@ async function guardarCita(){
   if(!valid) return;
   const pk=document.getElementById('cita-id').value;
   const periodo=document.getElementById('cita-periodo').value;
-  const body={fecha,hora,indicador_tiempo:periodo,observaciones:document.getElementById('cita-obs').value.trim(),condicion_pelo:document.getElementById('cita-pelo').value.trim(),condicion_piel:document.getElementById('cita-piel').value.trim(),mascota_id:parseInt(mascotaId),estado_id:parseInt(document.getElementById('cita-estado').value),servicios};
+  const empleado_id_principal = servicios.length ? servicios[0].empleado_id : null;
+  const body={fecha,hora,indicador_tiempo:periodo,observaciones:document.getElementById('cita-obs').value.trim(),condicion_pelo:document.getElementById('cita-pelo').value.trim(),condicion_piel:document.getElementById('cita-piel').value.trim(),mascota_id:parseInt(mascotaId),estado_id:parseInt(document.getElementById('cita-estado').value),empleado_id:empleado_id_principal,servicios};
   const r=pk?await apiFetch('/api/citas/'+pk,{method:'PUT',body}):await apiFetch('/api/citas',{method:'POST',body});
   if(r.ok){
     cerrarModal('modalCita');

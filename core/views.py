@@ -95,15 +95,11 @@ def _validar_horario_laboral(fecha_str, hora_str, periodo):
 
 def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_cita_id=None):
     """
-    Verifica que el estilista no tenga otra cita dentro de una ventana de ±2 horas.
-    Incluye la misma hora exacta (usa <= en la comparación).
+    Verifica que el estilista no tenga otra cita a la misma hora exacta.
+    Solo bloquea si existe un conflicto en el mismo horario exacto (ocupado).
     """
-    from datetime import datetime as dt, timedelta
+    from datetime import datetime as dt
     hora_24 = _hora_24(hora_str, periodo)
-    hora_dt = dt.strptime(hora_24, '%H:%M')
-    base = dt(2000, 1, 1, hora_dt.hour, hora_dt.minute)
-    desde_dt = max(base - timedelta(hours=2), dt(2000, 1, 1, 0, 0))
-    hasta_dt = min(base + timedelta(hours=2), dt(2000, 1, 1, 23, 59))
 
     qs = DetalleCita.objects.filter(
         empleado_id=empleado_id,
@@ -120,19 +116,19 @@ def _validar_conflicto_estilista(empleado_id, fecha, hora_str, periodo, excluir_
         if not cita.hora:
             continue
         hora_existente_24 = _hora_24(cita.hora.strftime('%H:%M'), cita.indicador_tiempo or 'AM')
-        cita_dt = dt.strptime(f"2000-01-01 {hora_existente_24}", '%Y-%m-%d %H:%M')
-        # <= para capturar también la misma hora exacta
-        if desde_dt <= cita_dt <= hasta_dt:
+        # Solo bloquear si la hora es exactamente la misma
+        if hora_24 == hora_existente_24:
             try:
                 emp = Empleado.objects.get(clave=empleado_id)
-                hora_display = cita_dt.strftime('%I:%M').lstrip('0') or '12'
+                hora_dt = dt.strptime(hora_existente_24, '%H:%M')
+                hora_display = hora_dt.strftime('%I:%M').lstrip('0') or '12'
                 return (
-                    f"El estilista {emp.nombre} {emp.primerapel} ya tiene una cita "
+                    f"El estilista {emp.nombre} {emp.primerapel} ya está ocupado "
                     f"a las {hora_display} {cita.indicador_tiempo or ''}. "
-                    f"Se requieren al menos 2 horas entre citas."
+                    f"Selecciona otro estilista disponible."
                 )
             except Exception:
-                return "El estilista ya tiene una cita dentro del rango de 2 horas."
+                return "El estilista ya está ocupado en ese horario. Selecciona otro estilista disponible."
     return None
 
 
@@ -809,6 +805,9 @@ def api_citas(request):
             empleados_validados = set()
             # Validar el empleado principal de la cita
             empleado_id = body.get("empleado_id")
+            # Si no viene empleado_id principal, tomarlo del primer servicio
+            if not empleado_id and servicios_data:
+                empleado_id = servicios_data[0].get("empleado_id")
             if empleado_id:
                 err_est = _validar_conflicto_estilista(empleado_id, fecha, hora, periodo)
                 if err_est:
@@ -950,6 +949,9 @@ def api_cita_detalle(request, pk):
             cita.mascota = mascota
             cita.estado_cita = get_object_or_404(EstadoCita, clave=body["estado_id"])
             empleado_id = body.get("empleado_id")
+            # Si no viene empleado_id principal, tomarlo del primer servicio
+            if not empleado_id and servicios_data:
+                empleado_id = servicios_data[0].get("empleado_id")
             if empleado_id:
                 cita.empleado = get_object_or_404(Empleado, clave=empleado_id)
 
@@ -1197,13 +1199,16 @@ def api_catalogos(request):
     tipos_pago = [{"clave": t.clave, "nombre": t.nombre} for t in TipoPago.objects.all()]
 
     pagadas = set(Pago.objects.values_list('cita_id', flat=True))
-    # Solo citas en proceso o completadas pueden recibir pago
-    ESTADOS_PAGABLES = ['proceso', 'complet', 'realiz', 'terminad', 'finaliz']
+    # Solo citas en proceso o completadas pueden recibir pago.
+    # Se incluyen SIN importar el estado actual de la mascota o cliente,
+    # ya que una mascota puede haberse inactivado después de la cita y
+    # el cobro debe seguir siendo posible.
     citas_pagables = Cita.objects.select_related(
         'mascota__cliente', 'mascota__raza__tamano', 'estado_cita'
     ).filter(
         estado_cita__nombre__iregex=r'proceso|complet|realiz|terminad|finaliz'
-    )
+    ).order_by('-fecha', '-hora')
+
     citas_sin_pago = [
         {
             "clave": c.clave,

@@ -421,7 +421,7 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
           <div class="form-grid">
             <div class="form-group">
               <label class="form-label">Fecha <span class="req">*</span></label>
-              <input type="date" class="form-control" id="nc-fecha">
+              <input type="date" class="form-control" id="nc-fecha" onchange="verificarDisponibilidadEstilista()">
             </div>
             <div class="form-group">
               <label class="form-label">Hora <span class="req">*</span></label>
@@ -439,7 +439,8 @@ tbody tr:hover td{background:var(--surface2);color:var(--text);}
 </div>
             <div class="form-group">
               <label class="form-label">Estilista principal</label>
-              <select class="form-control" id="nc-estilista"><option value="">— Sin asignar —</option></select>
+              <select class="form-control" id="nc-estilista" onchange="verificarDisponibilidadEstilista()"><option value="">— Sin asignar —</option></select>
+              <span id="nc-estilista-aviso" style="font-size:11px;color:var(--red,#e74c3c);display:none;margin-top:4px;font-weight:600;"></span>
             </div>
           </div>
 
@@ -1218,11 +1219,17 @@ function limpiarNuevaCita(){
   document.getElementById('nc-hora').value='';
   document.getElementById('nc-periodo').value='AM';
   document.getElementById('nc-hora-aviso').style.display='none';
+  document.getElementById('nc-estilista-aviso').style.display='none';
   document.getElementById('nc-obs').value='';
   document.getElementById('nc-pelo').value='';
   document.getElementById('nc-piel').value='';
+  _estilistaOcupado=false;
+  document.getElementById('btnGuardarCita').disabled=false;
   ncServiciosRows=[];renderServiciosNC();
 }
+
+// Estado de disponibilidad del estilista
+let _estilistaOcupado = false;
 
 function validarHoraNC(){
   const hora=document.getElementById('nc-hora').value;
@@ -1237,17 +1244,91 @@ function validarHoraNC(){
   } else {
     aviso.style.display='none';
   }
+  verificarDisponibilidadEstilista();
 }
+
+async function verificarDisponibilidadEstilista(){
+  const empleado_id=document.getElementById('nc-estilista').value;
+  const fecha=document.getElementById('nc-fecha').value;
+  const hora=document.getElementById('nc-hora').value;
+  const periodo=document.getElementById('nc-periodo').value;
+  const aviso=document.getElementById('nc-estilista-aviso');
+  const btn=document.getElementById('btnGuardarCita');
+
+  if(!empleado_id||!fecha||!hora){
+    aviso.style.display='none';
+    _estilistaOcupado=false;
+    btn.disabled=false;
+    return;
+  }
+
+  try{
+    // Consultar disponibilidad usando el endpoint existente
+    const r=await fetch(`/api/disponibilidad/?fecha=${fecha}`);
+    const d=await r.json();
+    if(!d.ok){return;}
+
+    const empOcupados=d.empleados_ocupados||[];
+    const empInfo=empOcupados.find(e=>e.empleado_id==empleado_id);
+
+    if(empInfo){
+      // Convertir hora seleccionada a formato HH:MM
+      let [hh,mm]=hora.split(':');
+      let hNum=parseInt(hh);
+      if(periodo==='PM'&&hNum!==12) hNum+=12;
+      if(periodo==='AM'&&hNum===12) hNum=0;
+      const horaFmt=`${String(hNum).padStart(2,'0')}:${mm}`;
+
+      const ocupado=empInfo.horas_ocupadas.some(h=>{
+        return h===horaFmt||h===hora;
+      });
+
+      if(ocupado){
+        const empNombre=catEstilistas.find(e=>e.clave==empleado_id)?.nombre||'El estilista';
+        aviso.textContent=`🚫 ${empNombre} ya está ocupado a esa hora. Selecciona otro estilista.`;
+        aviso.style.display='block';
+        aviso.style.color='var(--red,#e74c3c)';
+        _estilistaOcupado=true;
+        btn.disabled=true;
+        btn.title='Estilista ocupado en este horario';
+        return;
+      }
+    }
+
+    aviso.style.display='none';
+    _estilistaOcupado=false;
+    btn.disabled=false;
+    btn.title='';
+  }catch(e){
+    // Si falla la verificación, dejamos pasar (el backend validará)
+    aviso.style.display='none';
+    _estilistaOcupado=false;
+    btn.disabled=false;
+  }
+}
+
 async function guardarNuevaCita(){
+  // Validación completa de todos los campos obligatorios
+  const cliente_id=document.getElementById('nc-cliente').value;
   const mascota_id=document.getElementById('nc-mascota').value;
   const fecha=document.getElementById('nc-fecha').value;
   const hora=document.getElementById('nc-hora').value;
   const estado_id=document.getElementById('nc-estado').value;
-  if(!mascota_id||!fecha||!hora||!estado_id)return toast('Completa los campos obligatorios','err');
-  if(!document.getElementById('nc-obs').value.trim())return toast('Las observaciones son obligatorias','err');
-  if(!ncServiciosRows.length)return toast('Agrega al menos un servicio','err');
+
+  if(!cliente_id) return toast('⚠️ Selecciona un cliente','err');
+  if(!mascota_id) return toast('⚠️ Selecciona una mascota','err');
+  if(!fecha) return toast('⚠️ Selecciona una fecha','err');
+  if(!hora) return toast('⚠️ Selecciona una hora','err');
+  if(!estado_id) return toast('⚠️ Selecciona un estado','err');
+  if(!document.getElementById('nc-obs').value.trim()) return toast('⚠️ Las observaciones son obligatorias','err');
+  if(!ncServiciosRows.length) return toast('⚠️ Agrega al menos un servicio','err');
+
   const servicios=ncServiciosRows.filter(r=>r.servicio_id).map(r=>({servicio_id:parseInt(r.servicio_id),empleado_id:r.empleado_id?parseInt(r.empleado_id):null})).filter(r=>r.servicio_id);
-  if(!servicios.length)return toast('Selecciona servicio en cada fila','err');
+  if(!servicios.length) return toast('⚠️ Selecciona servicio en cada fila','err');
+
+  // Bloquear si el estilista seleccionado está ocupado
+  if(_estilistaOcupado) return toast('🚫 El estilista seleccionado está ocupado en ese horario. Selecciona otro estilista.','err');
+
   const empleado_id=document.getElementById('nc-estilista').value;
   const periodo=document.getElementById('nc-periodo').value;
   const body={mascota_id:parseInt(mascota_id),fecha,hora,indicador_tiempo:periodo,estado_id:parseInt(estado_id),observaciones:document.getElementById('nc-obs').value,condicion_pelo:document.getElementById('nc-pelo').value,condicion_piel:document.getElementById('nc-piel').value,servicios,empleado_id:empleado_id?parseInt(empleado_id):null};
