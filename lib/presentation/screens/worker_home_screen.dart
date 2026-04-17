@@ -830,7 +830,7 @@ class _DetalleMascotaState extends State<_DetalleMascota> {
                 ci['observaciones'].toString()),
         ]),
         const SizedBox(height: 14),
-        Text('Historial Médico', style: GoogleFonts.poppins(
+        Text('Historial De Citas', style: GoogleFonts.poppins(
             fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87)),
         const SizedBox(height: 8),
         if (historial.isEmpty)

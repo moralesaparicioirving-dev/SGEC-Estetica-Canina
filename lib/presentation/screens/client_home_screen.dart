@@ -1,8 +1,10 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -235,16 +237,98 @@ class _MisMascotasViewState extends State<_MisMascotasView> {
   }
 
   Future<void> _elegirFoto(int mascotaId) async {
+    // ── Diálogo de selección de fuente ──────────────────────────────────────
+    final ImageSource? fuente = await showModalBottomSheet<ImageSource>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Handle bar
+              Center(
+                child: Container(
+                  width: 40, height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text('Foto de perfil',
+                  style: GoogleFonts.poppins(
+                      fontSize: 16, fontWeight: FontWeight.bold)),
+              Text('Elige el origen de la foto',
+                  style: GoogleFonts.poppins(
+                      fontSize: 12, color: Colors.grey.shade600)),
+              const SizedBox(height: 18),
+              // Opción: Cámara
+              ListTile(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+                tileColor: _priLt.withOpacity(0.5),
+                leading: Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                      color: _pri, borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.camera_alt_rounded,
+                      color: Colors.white, size: 22),
+                ),
+                title: Text('Tomar foto',
+                    style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600, fontSize: 14)),
+                subtitle: Text('Usar la cámara del dispositivo',
+                    style: GoogleFonts.poppins(fontSize: 11)),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded,
+                    size: 14, color: Colors.grey),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              const SizedBox(height: 10),
+              // Opción: Galería
+              ListTile(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+                tileColor: Colors.grey.shade100,
+                leading: Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                      color: Colors.indigo.shade400,
+                      borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.photo_library_rounded,
+                      color: Colors.white, size: 22),
+                ),
+                title: Text('Elegir de galería',
+                    style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600, fontSize: 14)),
+                subtitle: Text('Seleccionar desde tus fotos',
+                    style: GoogleFonts.poppins(fontSize: 11)),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded,
+                    size: 14, color: Colors.grey),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              const SizedBox(height: 6),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (fuente == null) return; // El usuario canceló
+
     final picked = await ImagePicker()
-        .pickImage(source: ImageSource.gallery, imageQuality: 80);
-    
+        .pickImage(source: fuente, imageQuality: 80);
+
     if (picked == null) return;
 
     // 1. Obtenemos la carpeta permanente del teléfono
     final directorio = await getApplicationDocumentsDirectory();
-    
+
     // 2. Armamos un nombre de archivo único para esta mascota
-    final extension = p.extension(picked.path); // Ejemplo: .jpg o .png
+    final extension = p.extension(picked.path);
     final nombreArchivo = 'foto_mascota_$mascotaId$extension';
     final rutaFinal = p.join(directorio.path, nombreArchivo);
 
@@ -255,14 +339,22 @@ class _MisMascotasViewState extends State<_MisMascotasView> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('path_mascota_$mascotaId', imagenPermanente.path);
 
-    // 5. Actualizamos tu mapa y la pantalla
+    // 5. Actualizamos el mapa y la pantalla
     setState(() => _fotosLocales[mascotaId] = imagenPermanente.path);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Foto guardada en tu dispositivo.'),
-        backgroundColor: Colors.green, // Cambié a verde porque ahora es un éxito total
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Row(children: [
+          const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+          const SizedBox(width: 8),
+          Text(fuente == ImageSource.camera
+              ? 'Foto tomada y guardada correctamente.'
+              : 'Foto guardada correctamente.',
+              style: GoogleFonts.poppins(fontSize: 13)),
+        ]),
+        backgroundColor: Colors.green.shade600,
         behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ));
     }
   }
@@ -1283,6 +1375,17 @@ class _PerfilView extends StatelessWidget {
             const Divider(height: 24),
             _opcion(
               context,
+              icon: Icons.location_on_rounded,
+              label: 'Nuestra Ubicación',
+              sub: 'Av. de las Limas, Tijuana, B.C.',
+              color: Colors.teal.shade600,
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(
+                      builder: (_) => const _PantallaUbicacion())),
+            ),
+            const Divider(height: 24),
+            _opcion(
+              context,
               icon: Icons.logout_rounded,
               label: 'Cerrar Sesión',
               sub: 'Salir de tu cuenta',
@@ -1721,6 +1824,262 @@ class _FormNuevaMascotaState extends State<_FormNuevaMascota> {
       ),
     ),
   );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PANTALLA UBICACIÓN — OpenStreetMap (Sensor GPS)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Coordenadas del local
+const _latLocal = 32.459332;
+const _lngLocal = -116.820583;
+
+class _PantallaUbicacion extends StatefulWidget {
+  const _PantallaUbicacion();
+  @override
+  State<_PantallaUbicacion> createState() => _PantallaUbicacionState();
+}
+
+class _PantallaUbicacionState extends State<_PantallaUbicacion> {
+  final MapController _mapController = MapController();
+  // Vista inicial: normal callejero. El botón alterna a satélite.
+  bool _satelite = false;
+
+  static const _urlNormal =
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const _urlSatelite =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/'
+      'World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4FAF9),
+      appBar: AppBar(
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [_pri, _priMid],
+            ),
+          ),
+        ),
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Text('Nuestra Ubicación',
+            style: GoogleFonts.poppins(
+                color: Colors.white, fontWeight: FontWeight.bold)),
+        centerTitle: true,
+        actions: [
+          // Botón para alternar Normal / Satélite
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton(
+              tooltip: _satelite ? 'Vista normal' : 'Vista satélite',
+              icon: Icon(
+                _satelite ? Icons.map_rounded : Icons.satellite_alt_rounded,
+                color: Colors.white,
+              ),
+              onPressed: () => setState(() => _satelite = !_satelite),
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // ── Mapa ──────────────────────────────────────────────────────────
+          Expanded(
+            child: FlutterMap(
+              mapController: _mapController,
+              options: const MapOptions(
+                initialCenter: LatLng(_latLocal, _lngLocal),
+                initialZoom: 16.5,
+                minZoom: 5,
+                maxZoom: 19,
+              ),
+              children: [
+                // Capa de tiles
+                TileLayer(
+                  urlTemplate:
+                      _satelite ? _urlSatelite : _urlNormal,
+                  userAgentPackageName: 'com.example.estetica_canina_m',
+                  subdomains: const ['a', 'b', 'c'],
+                ),
+                // Marcador del local
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: const LatLng(_latLocal, _lngLocal),
+                      width: 60,
+                      height: 70,
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _pri,
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: Colors.black.withOpacity(0.2),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 2)),
+                              ],
+                            ),
+                            child: Text('SGEC',
+                                style: GoogleFonts.poppins(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white)),
+                          ),
+                          Icon(Icons.location_on_rounded,
+                              color: _pri, size: 36),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                // Atribución (requerida por OSM y Esri)
+                RichAttributionWidget(
+                  attributions: [
+                    TextSourceAttribution(
+                        _satelite
+                            ? 'Esri World Imagery'
+                            : 'OpenStreetMap contributors',
+                        onTap: null),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // ── Tarjeta de información ────────────────────────────────────────
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+              boxShadow: [
+                BoxShadow(
+                    color: Color(0x1A000000),
+                    blurRadius: 12,
+                    offset: Offset(0, -3)),
+              ],
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Nombre del local
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                          colors: [_pri, _priMid]),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(Icons.storefront_rounded,
+                        color: Colors.white, size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Estética Canina SGEC',
+                            style: GoogleFonts.poppins(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87)),
+                        Text('Tu lugar de confianza 🐾',
+                            style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                color: Colors.grey.shade600)),
+                      ],
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+                const Divider(height: 1),
+                const SizedBox(height: 12),
+
+                // Dirección
+                _infoFila(
+                  Icons.location_on_rounded,
+                  'Dirección',
+                  'Av. de las Limas, Del. La Presa Este,\n'
+                      'Tijuana, Baja California, 22254, México',
+                  Colors.red.shade400,
+                ),
+                const SizedBox(height: 10),
+
+                // Coordenadas
+                _infoFila(
+                  Icons.my_location_rounded,
+                  'Coordenadas',
+                  '${_latLocal.toStringAsFixed(6)}, '
+                      '${_lngLocal.toStringAsFixed(6)}',
+                  Colors.blue.shade500,
+                ),
+                const SizedBox(height: 16),
+
+                // Botón centrar mapa
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _mapController.move(
+                        const LatLng(_latLocal, _lngLocal), 17),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _pri,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.center_focus_strong_rounded,
+                        color: Colors.white, size: 20),
+                    label: Text('Centrar en el mapa',
+                        style: GoogleFonts.poppins(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoFila(
+      IconData ic, String label, String valor, Color iconColor) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(ic, size: 18, color: iconColor),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade500)),
+              Text(valor,
+                  style: GoogleFonts.poppins(
+                      fontSize: 13, color: Colors.black87)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
