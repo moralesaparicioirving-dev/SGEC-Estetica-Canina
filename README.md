@@ -1,122 +1,206 @@
-# estetica_canina_m
+# 🐾 SGEC — Sistema de Gestión para Estética Canina
 
-A new Flutter project.
+Sistema integral de gestión de citas, clientes y servicios para una estética canina.  
+Desarrollado con arquitectura cliente-servidor: plataforma **web en Django** y **aplicación móvil en Flutter**, comunicadas mediante una **API REST**.
 
-## Getting Started
+---
 
-This project is a starting point for a Flutter application.
+## 📋 Descripción
 
-A few resources to get you started if this is your first Flutter project:
+El SGEC permite administrar de forma centralizada los procesos operativos de una estética canina, incluyendo el control de citas, gestión de empleados, roles de acceso y reportes por área. Cuenta con tres perfiles de usuario con vistas y permisos diferenciados.
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+---
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
-# 🐾 Estética Canina — Guía de Instalación y Conexión
+## 🛠️ Tecnologías utilizadas
 
-## Estructura de archivos que debes tener en XAMPP
+| Capa | Tecnología |
+|------|-----------|
+| Backend | Python 3, Django |
+| Base de datos | MySQL |
+| Frontend web | HTML5, CSS3, JavaScript |
+| App móvil | Flutter (Dart) |
+| API | Django REST (JSON) |
+| Control de versiones | Git / GitHub |
+| Herramientas | VS Code, Android Studio, phpMyAdmin |
+
+---
+
+## 📁 Estructura del proyecto
 
 ```
-C:/xampp/htdocs/estetica_canina/
-│
-├── index.html              ← Login (ya conectado a la API)
-├── administrativo.php      ← Panel admin (protegido por sesión)
-├── style.css               ← Tu hoja de estilos (la misma que ya tienes)
-├── app.js                  ← Tu JS de animaciones (el mismo que ya tienes)
-│
-├── config/
-│   └── conexion.php        ← ⚙️ Configuración de la BD
-│
-├── api/
-│   ├── login.php           ← POST: autenticar empleado
-│   ├── logout.php          ← GET:  cerrar sesión
-│   └── clientes.php        ← CRUD completo de clientes
-│
-└── migracion_estado_cliente.sql  ← Ejecutar UNA vez en phpMyAdmin
+proyecto_final/
+├── estetica_canina/          # Configuración principal Django
+│   ├── settings.py
+│   ├── urls.py
+│   ├── wsgi.py
+│   └── asgi.py
+├── core/                     # App principal
+│   ├── models.py             # Modelos de base de datos
+│   ├── views.py              # Vistas web + endpoints API REST
+│   ├── urls.py               # Rutas unificadas
+│   ├── admin.py
+│   ├── migrations/
+│   └── templates/core/
+│       ├── index.html        # Login (todos los roles)
+│       ├── administrativo.html   # Panel Admin / Recepcionista
+│       ├── gerencia.html         # Panel Gerencia
+│       ├── estilista_dashboard.html  # Panel Estilista
+│       └── base_dashboard.html   # Plantilla base compartida
+├── staticfiles/
+│   └── core/
+│       ├── css/style.css
+│       └── img/
+├── database/
+│   ├── estetica_canina_original.sql  # BD original
+│   └── actualizar_bd.sql             # Script de migración
+├── requirements.txt
+└── manage.py
 ```
 
 ---
 
-## PASOS DE INSTALACIÓN
+## 👥 Roles y acceso
 
-### 1. Copia los archivos
-Coloca todos los archivos dentro de:
-```
-C:\xampp\htdocs\estetica_canina\
-```
+| Rol | Cómo se detecta | Vista |
+|-----|----------------|-------|
+| Gerencia | `is_superuser=True` o área contiene "gerente/gerencia" | `/gerencia/` |
+| Admin / Recepcionista | `is_staff=True` o área contiene "recepcion/admin" | `/administrativo/` |
+| Estilista | Cualquier otro empleado registrado | `/estilista/` |
 
-### 2. Importa la base de datos
-- Abre `http://localhost/phpmyadmin`
-- Crea la base de datos llamada **`estetica canina`** (con espacio)
-- Importa tu archivo `estetica_canina.sql`
-
-### 3. Ejecuta la migración
-En phpMyAdmin → pestaña **SQL**, pega y ejecuta:
-```sql
-ALTER TABLE `cliente`
-  ADD COLUMN `estado` VARCHAR(10) NOT NULL DEFAULT 'Activo'
-  AFTER `correo`;
-```
-*(Solo se hace una vez. Agrega la columna de estado Activo/Inactivo)*
-
-### 4. Verifica la conexión
-Abre `config/conexion.php` y confirma que los datos coincidan:
-```php
-define('DB_HOST', 'localhost');
-define('DB_USER', 'root');   // tu usuario MySQL
-define('DB_PASS', '');       // tu contraseña (vacía en XAMPP por defecto)
-define('DB_NAME', 'estetica canina');
-```
-
-### 5. Prueba el login
-- Accede a `http://localhost/estetica_canina/`
-- **Usuario:** `MariaT`
-- **Contraseña:** `MT090222`
+### Flujo de login
+1. El usuario accede a `/` y ve el formulario de login
+2. Django Auth valida usuario y contraseña
+3. Se busca el empleado con ese `usuario` en la tabla `empleado`
+4. Se redirige automáticamente según su rol y área
 
 ---
 
-## CÓMO FUNCIONA LA CONEXIÓN
+## 🌐 API REST — Referencia
 
-```
-NAVEGADOR (JS)  ──fetch──►  api/login.php  ──mysqli──►  MySQL
-                                  │
-                           Crea $_SESSION
-                                  │
-                           Redirige a ──►  administrativo.php
-                                                │
-                                         Carga clientes ──►  api/clientes.php
-                                                                    │
-                                                             SELECT / INSERT
-                                                             UPDATE / DELETE
+**URL base:** `http://TU_IP:8000`
+
+Todos los endpoints devuelven JSON con la forma:
+```json
+{ "ok": true, "data": [...] }
+{ "ok": false, "error": "Mensaje de error" }
 ```
 
-### Login (api/login.php)
-- Recibe `{ usuario, clave }` en JSON
-- Busca el empleado con JOIN a `puesto` y `area`
-- Acepta contraseñas en **texto plano** (como `MT090222`) y también **hash bcrypt**
-- Crea la sesión PHP y devuelve los datos del empleado
+### 🔐 Autenticación
+```
+POST /api/login/
+```
+```json
+// Body
+{ "username": "maria", "password": "1234" }
 
-### CRUD Clientes (api/clientes.php)
-| Método | Acción |
-|--------|--------|
-| GET    | Listar todos con teléfono y conteo de mascotas |
-| POST   | Crear cliente + insertar teléfono |
-| PUT    | Actualizar datos + actualizar teléfono |
-| DELETE | Cambiar estado a "Inactivo" (baja lógica) |
+// Respuesta exitosa
+{
+  "ok": true,
+  "rol": "estilista",
+  "nombre": "Maria García",
+  "empleado_id": 3,
+  "area": "Estilistas",
+  "puesto": "Estilista Senior"
+}
+```
+**Roles posibles:** `gerencia`, `admin`, `estilista`
 
 ---
 
-## SEGURIDAD IMPLEMENTADA
-- ✅ Prepared statements (protección contra SQL Injection)
-- ✅ Sesiones PHP (solo empleados logueados acceden al panel)
-- ✅ Transacciones en INSERT/UPDATE (datos íntegros)
-- ✅ Baja lógica (no se borran clientes de la BD)
+## 📱 Ramas del repositorio
+
+| Rama | Contenido |
+|------|-----------|
+| `master` | Plataforma web completa (Django + HTML/CSS/JS) |
+| `version_1` | Versión inicial del sistema |
+| `conexion-api` | Desarrollo de endpoints API REST |
+| `conexion-api-django` | Integración API con Django |
+| `front-movil` | Interfaz móvil Flutter |
+| `main` | Rama de integración general |
 
 ---
 
-## PRÓXIMOS PASOS SUGERIDOS
-- Hashear las contraseñas con `password_hash()` al crear empleados nuevos
-- Agregar CRUD de Mascotas, Citas y Servicios con el mismo patrón
-- Implementar roles: el Gerente ve todo, la Recepcionista solo clientes/citas
+## 🚀 Instalación y configuración
+
+### Requisitos previos
+- Python 3.10+
+- MySQL 8+
+- pip
+- Git
+
+### 1. Clonar el repositorio
+```bash
+git clone https://github.com/moralesaparicioirving-dev/SGEC-Estetica-Canina.git
+cd SGEC-Estetica-Canina
+```
+
+### 2. Instalar dependencias
+```bash
+pip install -r requirements.txt
+```
+
+### 3. Configurar la base de datos
+- Abre MySQL / phpMyAdmin
+- Importa `database/estetica_canina_original.sql`
+- Ejecuta `database/actualizar_bd.sql` para aplicar la migración
+
+### 4. Configurar credenciales en `estetica_canina/settings.py`
+```python
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': 'estetica_canina',
+        'USER': 'root',
+        'PASSWORD': '',        # Tu contraseña MySQL
+        'HOST': 'localhost',
+        'PORT': '3306',
+    }
+}
+```
+
+### 5. Aplicar migraciones
+```bash
+python manage.py migrate
+```
+
+### 6. Crear superusuario
+```bash
+python manage.py createsuperuser
+```
+> El `username` debe coincidir con el campo `usuario` del empleado en la BD.
+
+### 7. Correr el servidor
+```bash
+# Desarrollo local
+python manage.py runserver
+
+# Para conectar Flutter desde celular real (misma red Wi-Fi)
+python manage.py runserver 0.0.0.0:8000
+```
+
+---
+
+## 📸 Capturas de pantalla
+
+> *Próximamente — capturas del panel web y la app móvil.*
+
+---
+
+## 👨‍💻 Autor
+
+**Irving de Jesús Morales Aparicio**  
+Técnico en Programación | Estudiante de T.S.U. en Desarrollo de Software Multiplataforma  
+Universidad Tecnológica de Tijuana  
+
+[![GitHub](https://img.shields.io/badge/GitHub-moralesaparicioirving--dev-181717?logo=github)](https://github.com/moralesaparicioirving-dev)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Perfil-0077B5?logo=linkedin)](https://linkedin.com/in/TU_PERFIL)
+
+---
+
+## 🤝 Colaboradores
+
+Proyecto académico desarrollado en equipo — Universidad Tecnológica de Tijuana, 2024.
+
+---
+
+*Proyecto académico integrador — T.S.U. Desarrollo de Software Multiplataforma, UTT 2024*
